@@ -41,6 +41,7 @@ function formatDate(ts: number) {
 function methodBadge(method: string) {
   const map: Record<string, { label: string; color: string; bg: string }> = {
     email:    { label: "بريد إلكتروني", color: "#2563eb", bg: "#eff6ff" },
+    google:   { label: "جوجل",          color: "#dc2626", bg: "#fef2f2" },
     phone:    { label: "رقم هاتف",      color: "#16a34a", bg: "#f0fdf4" },
     facebook: { label: "فيسبوك",        color: "#1877f2", bg: "#eff6ff" },
     guest:    { label: "ضيف",           color: "#9333ea", bg: "#faf5ff" },

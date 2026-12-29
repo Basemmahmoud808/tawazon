@@ -597,8 +597,8 @@ const QuranTracker: React.FC = () => {
               {safePage < 603 && (
                 <img src={`https://cdn.jsdelivr.net/gh/GovarJabbar/Quran-PNG@master/${(safePage + 2).toString().padStart(3, '0')}.png`} />
               )}
-              {activePage > 1 && (
-                <img src={`https://cdn.jsdelivr.net/gh/GovarJabbar/Quran-PNG@master/${(activePage - 1).toString().padStart(3, '0')}.png`} />
+              {safePage > 1 && (
+                <img src={`https://cdn.jsdelivr.net/gh/GovarJabbar/Quran-PNG@master/${(safePage - 1).toString().padStart(3, '0')}.png`} />
               )}
             </div>
 

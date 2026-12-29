@@ -11,6 +11,8 @@ interface PrayerTime {
 interface StoredPrayerData {
   date: string;
   prayers: PrayerTime[];
+  hijriDate?: string;
+  locationKey?: string;
 }
 
 const PRAYER_NAMES = [
@@ -54,6 +56,8 @@ export const PrayerTimes: React.FC = () => {
 
   // Geolocation and Qibla states
   const [qiblaAngle, setQiblaAngle] = useState<number | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locationKey, setLocationKey] = useState<string>("cairo");
   const [deviceHeading, setDeviceHeading] = useState<number>(0);
   const [compassSupported, setCompassSupported] = useState(false);
 
@@ -109,10 +113,13 @@ export const PrayerTimes: React.FC = () => {
           let angle = Math.atan2(y, x) * (180 / Math.PI);
           angle = (angle + 360) % 360; // Normalize to [0, 360]
           setQiblaAngle(Math.round(angle));
+          setCoords({ lat, lng });
+          setLocationKey(`${lat.toFixed(2)},${lng.toFixed(2)}`);
         },
         () => {
           // Fallback to Cairo coordinates
           setQiblaAngle(136); // standard Qibla angle for Cairo is ~136 degrees
+          setLocationKey("cairo");
         }
       );
     }
@@ -141,47 +148,56 @@ export const PrayerTimes: React.FC = () => {
     };
   }, []);
 
-  // Load or Fetch Prayer Timings
+  // Load or Fetch Prayer Timings (restores hijriDate & adapts to user geolocation)
   const loadPrayers = useCallback(async () => {
+    let existingDoneMap: Record<string, boolean> = {};
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed: StoredPrayerData = JSON.parse(stored);
         if (parsed.date === todayStr) {
-          setPrayers(parsed.prayers);
-          setLoading(false);
-          return;
+          existingDoneMap = Object.fromEntries(parsed.prayers.map((p) => [p.name, p.done]));
+          if (parsed.hijriDate) setHijriDate(parsed.hijriDate);
+          if ((parsed.locationKey || "cairo") === locationKey && parsed.hijriDate) {
+            setPrayers(parsed.prayers);
+            setLoading(false);
+            return;
+          }
         }
       }
     } catch { /* ignore */ }
 
     try {
-      const res = await fetch(
-        "https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5"
-      );
+      const endpoint = coords
+        ? `https://api.aladhan.com/v1/timings?latitude=${coords.lat}&longitude=${coords.lng}&method=5`
+        : "https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5";
+      const res = await fetch(endpoint);
       const json = await res.json();
       const timings = json.data.timings;
 
       const hijri = json.data.date?.hijri;
-      if (hijri) {
-        setHijriDate(`${hijri.day} ${hijri.month?.ar} ${hijri.year} هـ`);
-      }
+      const hijriStr = hijri ? `${hijri.day} ${hijri.month?.ar} ${hijri.year} هـ` : "";
+      if (hijriStr) setHijriDate(hijriStr);
 
       const built: PrayerTime[] = PRAYER_NAMES.map((p) => ({
         name: p.name,
         arabicName: p.arabicName,
         time: timings[p.name]?.slice(0, 5) || "--:--",
-        done: false,
+        done: existingDoneMap[p.name] || false,
       }));
 
       setPrayers(built);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: todayStr, prayers: built }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ date: todayStr, prayers: built, hijriDate: hijriStr, locationKey })
+      );
+      setError("");
     } catch {
       setError("عذراً، فشل تحميل مواقيت الصلاة تلقائياً. تأكد من اتصالك بالإنترنت.");
     } finally {
       setLoading(false);
     }
-  }, [todayStr]);
+  }, [todayStr, coords, locationKey]);
 
   useEffect(() => {
     loadPrayers();
@@ -230,7 +246,10 @@ export const PrayerTimes: React.FC = () => {
   const toggleDone = (index: number) => {
     const updated = prayers.map((p, i) => i === index ? { ...p, done: !p.done } : p);
     setPrayers(updated);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: todayStr, prayers: updated }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ date: todayStr, prayers: updated, hijriDate, locationKey })
+    );
     syncPrayerHistory(updated);
   };
 
@@ -248,7 +267,10 @@ export const PrayerTimes: React.FC = () => {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const handleSaveToday = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: todayStr, prayers }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ date: todayStr, prayers, hijriDate, locationKey })
+    );
     localStorage.setItem("tawazon_sunan", JSON.stringify({ date: todayStr, status: sunan }));
     syncPrayerHistory(prayers, sunan);
     setSaveMessage("تم حفظ صلوات وسنن اليوم بنجاح ✨");

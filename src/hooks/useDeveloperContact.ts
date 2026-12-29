@@ -87,7 +87,7 @@ export function useDeveloperContact(userId: string, userName: string) {
     if (!msgText.trim()) { alert("الرجاء كتابة رسالتك أولاً."); return; }
     const contactLine = contact.trim() ? `\nوسيلة التواصل: ${contact.trim()}` : "";
     const full = `السلام عليكم ورحمة الله،\nمنصة توازن 🌿\nالموضوع: ${CATEGORY_NAMES[msgType]}\nمن: ${userName || "مستخدم"}${contactLine}\n\nالرسالة:\n${msgText.trim()}`;
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(full)}`, "_blank");
+    window.open(`https://wa.me/201092610252?text=${encodeURIComponent(full)}`, "_blank");
   };
 
   // ─── إرسال مباشر عبر إيميل ───────────────────────────────────────────────

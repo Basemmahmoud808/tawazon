@@ -1,12 +1,15 @@
-import React, { useState } from "react";
-import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
+import React, { useEffect, useState } from "react";
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   updateProfile,
   sendPasswordResetEmail,
   sendEmailVerification,
-  reload,
   signOut,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
 } from "firebase/auth";
 import { auth } from "../firebase";
 
@@ -16,17 +19,21 @@ interface LoginProps {
   onToggleTheme: () => void;
 }
 
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
 export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleTheme }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [emailName, setEmailName] = useState("");
-  const [verificationPending, setVerificationPending] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
 
   const getFirebaseErrorCode = (error: unknown) => {
     if (typeof error === "object" && error !== null && "code" in error) {
@@ -46,7 +53,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
       case "auth/invalid-credential":
         return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
       case "auth/email-already-in-use":
-        return "البريد الإلكتروني مستخدم بالفعل بحساب آخر.";
+        return "هذا البريد مسجل بالفعل. بدّل إلى تسجيل الدخول أو استخدم استعادة كلمة المرور.";
       case "auth/invalid-api-key":
         return "إعدادات Firebase غير صحيحة في النسخة المنشورة.";
       case "auth/app-not-authorized":
@@ -58,9 +65,15 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
       case "auth/network-request-failed":
         return "تعذر الاتصال بالإنترنت. تحقق من الاتصال وحاول مرة أخرى.";
       case "auth/operation-not-allowed":
-        return "تسجيل البريد الإلكتروني غير مفعّل في إعدادات الموقع.";
+        return "طريقة تسجيل الدخول هذه غير مفعّلة في إعدادات الموقع.";
       case "auth/unauthorized-domain":
         return "نطاق الموقع غير مضاف إلى النطاقات المسموح بها في Firebase.";
+      case "auth/popup-closed-by-user":
+        return "تم إغلاق نافذة تسجيل الدخول قبل إكمال العملية.";
+      case "auth/cancelled-popup-request":
+        return "تم إلغاء طلب تسجيل الدخول. حاول مرة أخرى.";
+      case "auth/account-exists-with-different-credential":
+        return "هذا البريد مرتبط بطريقة تسجيل دخول أخرى. جرّب الدخول بالبريد وكلمة المرور.";
       case "auth/quota-exceeded":
         return "تم تجاوز حد إرسال رسائل التأكيد مؤقتاً. حاول لاحقاً.";
       case "auth/internal-error":
@@ -80,70 +93,131 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
     handleCodeInApp: false,
   };
 
+  // Complete Google Sign-In redirect flow on mobile browsers
+  useEffect(() => {
+    if (!auth) return;
+    let active = true;
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!active || !result?.user) return;
+        const displayName =
+          result.user.displayName || result.user.email?.split("@")[0] || "مستخدم توازن";
+        onLoginSuccess(displayName, "google");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const code = getFirebaseErrorCode(error);
+        if (code && code !== "auth/no-current-user") {
+          setErrorMsg(getArabicErrorMessage(code));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [onLoginSuccess]);
+
+  const handleGoogleLogin = async () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    if (!auth) {
+      setErrorMsg("خدمة الحسابات غير متاحة حالياً. جرّب الدخول كضيف أو حاول لاحقاً.");
+      return;
+    }
+    setLoading(true);
+    setLoadingMessage("جاري تسجيل الدخول بحساب Google...");
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const displayName =
+        result.user.displayName || result.user.email?.split("@")[0] || "مستخدم توازن";
+      onLoginSuccess(displayName, "google");
+    } catch (error: unknown) {
+      const code = getFirebaseErrorCode(error);
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          setLoadingMessage("جاري تحويلك إلى صفحة Google...");
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectError: unknown) {
+          setErrorMsg(getArabicErrorMessage(getFirebaseErrorCode(redirectError)));
+        }
+      } else {
+        setErrorMsg(getArabicErrorMessage(code));
+      }
+      setLoading(false);
+    }
+  };
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+    setSuccessMsg("");
+
+    const trimmedEmail = email.trim();
+
     if (isResettingPassword) {
       if (!auth) {
         setErrorMsg("خدمة الحسابات غير متاحة حالياً. حاول لاحقاً.");
         return;
       }
-      if (!email) {
+      if (!trimmedEmail) {
         setErrorMsg("اكتب بريدك الإلكتروني أولاً.");
         return;
       }
       setLoading(true);
       setLoadingMessage("جاري إرسال رابط استعادة كلمة المرور...");
       try {
-        await sendPasswordResetEmail(auth, email);
-        setErrorMsg("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني.");
+        await sendPasswordResetEmail(auth, trimmedEmail);
+        setSuccessMsg("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني. افحص الوارد وSpam.");
         setIsResettingPassword(false);
       } catch (error: unknown) {
-        const code = getFirebaseErrorCode(error);
-        setErrorMsg(getArabicErrorMessage(code));
+        setErrorMsg(getArabicErrorMessage(getFirebaseErrorCode(error)));
       } finally {
         setLoading(false);
       }
       return;
     }
+
     if (!auth) {
       setErrorMsg("خدمة الحسابات غير متاحة حالياً. جرّب الدخول كضيف أو حاول لاحقاً.");
       return;
     }
-    if (!email || !password) {
+    if (!trimmedEmail || !password) {
       setErrorMsg("الرجاء ملء جميع الحقول.");
       return;
     }
-    
+    if (isRegistering && password.length < 6) {
+      setErrorMsg("كلمة المرور ضعيفة جداً. يجب أن تتكون من 6 خانات على الأقل.");
+      return;
+    }
+
     setLoading(true);
     setLoadingMessage(isRegistering ? "جاري إنشاء حسابك الجديد..." : "جاري التحقق من حسابك...");
-    
+
     try {
       if (isRegistering) {
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        const displayName = emailName.trim() || email.split("@")[0];
+        const userCredential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+        const displayName = emailName.trim() || trimmedEmail.split("@")[0];
         try {
           await updateProfile(userCredential.user, { displayName });
         } catch {
           console.warn("Unable to save the user's display name.");
         }
-        try {
-          await sendEmailVerification(userCredential.user, verificationActionSettings);
-        } catch (error: unknown) {
-          const code = getFirebaseErrorCode(error);
-          console.warn("Verification email was not delivered:", code);
-        }
+        // Non-blocking verification email so signup completes instantaneously
+        void sendEmailVerification(userCredential.user, verificationActionSettings).catch((err) => {
+          console.warn("Verification email was not delivered:", getFirebaseErrorCode(err));
+        });
         onLoginSuccess(displayName, "email");
       } else {
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
-        onLoginSuccess(userCredential.user.displayName || email.split("@")[0], "email");
+        const userCredential = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        onLoginSuccess(userCredential.user.displayName || trimmedEmail.split("@")[0], "email");
       }
     } catch (error: unknown) {
       const code = getFirebaseErrorCode(error);
       if (code === "auth/email-already-in-use") {
         setIsRegistering(false);
-        setErrorMsg("هذا البريد مسجل بالفعل. بدّل إلى تسجيل الدخول أو استخدم استعادة كلمة المرور.");
-        return;
       }
       setErrorMsg(getArabicErrorMessage(code));
     } finally {
@@ -152,51 +226,10 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
   };
 
   const handleGuestLogin = () => {
-    if (auth) {
+    if (auth?.currentUser) {
       void signOut(auth).finally(() => onLoginSuccess("ضيف توازن", "guest"));
     } else {
       onLoginSuccess("ضيف توازن", "guest");
-    }
-  };
-
-  const handleResendVerification = async () => {
-    if (!auth?.currentUser) {
-      setErrorMsg("سجّل دخولك بالبريد وكلمة المرور أولاً لإعادة إرسال الرسالة.");
-      return;
-    }
-    setLoading(true);
-    setLoadingMessage("جاري إرسال رسالة التأكيد...");
-    try {
-      await sendEmailVerification(auth.currentUser, verificationActionSettings);
-      setErrorMsg("تم إرسال رسالة تأكيد جديدة. افحص الوارد وSpam أو Promotions، وقد يتأخر وصولها دقائق.");
-    } catch (error: unknown) {
-      const code = getFirebaseErrorCode(error);
-      setErrorMsg(getArabicErrorMessage(code));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerificationCheck = async () => {
-    if (!auth?.currentUser) return;
-    setLoading(true);
-    setLoadingMessage("جاري التحقق من حالة البريد...");
-    try {
-      await reload(auth.currentUser);
-      if (auth.currentUser.emailVerified) {
-        setVerificationPending(false);
-        onLoginSuccess(
-          auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "مستخدم توازن",
-          "email"
-        );
-      } else {
-        setErrorMsg("لم يتم تأكيد البريد بعد. اضغط على الرابط في الرسالة ثم حاول مرة أخرى.");
-      }
-    } catch (error: unknown) {
-      const code = getFirebaseErrorCode(error);
-      setErrorMsg(getArabicErrorMessage(code));
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -228,107 +261,142 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
           </div>
         ) : (
           <>
-            {errorMsg && <div className="login-error-alert">{errorMsg}</div>}
+            {errorMsg && <div className="login-error-alert" role="alert">{errorMsg}</div>}
+            {successMsg && <div className="login-success-alert" role="status">{successMsg}</div>}
 
             {/* ─── زر الضيف أولاً — أقل احتكاك للمستخدم الجديد ─── */}
             <button
+              type="button"
               onClick={handleGuestLogin}
               className="login-guest-btn"
               style={{ marginBottom: "6px" }}
             >
               🚀 ادخل الآن بدون تسجيل
             </button>
-            <p style={{
-              textAlign: "center",
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              margin: "0 0 16px",
-              lineHeight: 1.6,
-            }}>
+            <p
+              style={{
+                textAlign: "center",
+                fontSize: "11px",
+                color: "var(--text-muted)",
+                margin: "0 0 12px",
+                lineHeight: 1.6,
+              }}
+            >
               بياناتك محفوظة على جهازك • سجّل لاحقاً لمزامنة بياناتك على كل أجهزتك
             </p>
 
+            {/* ─── تسجيل الدخول بحساب Google ─── */}
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              className="login-google-btn"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+              <span>المتابعة بحساب Google</span>
+            </button>
+
             <div className="login-divider">
               <span className="login-divider-line" />
-              <span className="login-divider-text">أو سجّل للمزامنة</span>
+              <span className="login-divider-text">أو بالبريد الإلكتروني</span>
               <span className="login-divider-line" />
             </div>
 
-            {verificationPending ? (
-              <div className="login-verification-panel">
-                <div className="login-verification-icon">✉️</div>
-                <h3>أكد بريدك الإلكتروني</h3>
-                <p>
-                  أرسلنا رابط التأكيد إلى <strong>{auth?.currentUser?.email || email}</strong>.
-                  افتح الرابط ثم اضغط «تحققت من البريد».
-                </p>
-                <button type="button" onClick={handleVerificationCheck} className="login-submit-btn">
-                  تحققت من البريد
-                </button>
-                <button type="button" onClick={handleResendVerification} className="login-toggle-link">
-                  إعادة إرسال رسالة التأكيد
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (auth) void signOut(auth);
-                    setVerificationPending(false);
-                    setErrorMsg("");
-                  }}
-                  className="login-toggle-link"
-                >
-                  استخدام بريد مختلف
-                </button>
-              </div>
-            ) : (
-            /* ─── نموذج البريد الإلكتروني ─── */
+            {/* ─── نموذج البريد الإلكتروني ─── */}
             <form onSubmit={handleEmailSubmit} className="login-form">
               {!isResettingPassword && isRegistering && (
                 <div className="login-input-group">
-                  <label className="login-label">الاسم الشخصي</label>
+                  <label className="login-label" htmlFor="login-name">الاسم الشخصي</label>
                   <input
+                    id="login-name"
                     type="text"
                     placeholder="أدخل اسمك الكريم"
                     value={emailName}
                     onChange={(e) => setEmailName(e.target.value)}
                     className="login-input"
+                    autoComplete="name"
                     required
                   />
                 </div>
               )}
 
               <div className="login-input-group">
-                <label className="login-label">البريد الإلكتروني</label>
+                <label className="login-label" htmlFor="login-email">البريد الإلكتروني</label>
                 <input
+                  id="login-email"
                   type="email"
+                  dir="ltr"
                   placeholder="example@mail.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="login-input"
+                  className="login-input login-input-ltr"
+                  autoComplete="email"
                   required
                 />
               </div>
 
-              {!isResettingPassword && <div className="login-input-group">
-                <label className="login-label">كلمة المرور</label>
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="login-input"
-                  required
-                />
-              </div>}
+              {!isResettingPassword && (
+                <div className="login-input-group">
+                  <label className="login-label" htmlFor="login-password">كلمة المرور</label>
+                  <div className="login-password-wrap">
+                    <input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      dir="ltr"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="login-input login-input-ltr login-password-input"
+                      autoComplete={isRegistering ? "new-password" : "current-password"}
+                      minLength={isRegistering ? 6 : undefined}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="login-password-toggle"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                      title={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                    >
+                      {showPassword ? "إخفاء" : "إظهار"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <button type="submit" className="login-submit-btn">
-                {isResettingPassword ? "إرسال رابط الاستعادة" : isRegistering ? "إنشاء الحساب وإرسال التأكيد" : "تسجيل الدخول"}
+                {isResettingPassword
+                  ? "إرسال رابط الاستعادة"
+                  : isRegistering
+                  ? "إنشاء حساب جديد"
+                  : "تسجيل الدخول"}
               </button>
 
-              <div style={{ textAlign: "center", marginTop: "12px" }}>
+              <div className="login-links-row">
                 <button
                   type="button"
-                  onClick={() => { setIsResettingPassword(!isResettingPassword); setIsRegistering(false); setErrorMsg(""); }}
+                  onClick={() => {
+                    setIsResettingPassword(!isResettingPassword);
+                    setIsRegistering(false);
+                    setErrorMsg("");
+                    setSuccessMsg("");
+                  }}
                   className="login-toggle-link"
                 >
                   {isResettingPassword ? "العودة لتسجيل الدخول" : "نسيت كلمة المرور؟"}
@@ -336,7 +404,11 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
                 {!isResettingPassword && (
                   <button
                     type="button"
-                    onClick={() => { setIsRegistering(!isRegistering); setErrorMsg(""); }}
+                    onClick={() => {
+                      setIsRegistering(!isRegistering);
+                      setErrorMsg("");
+                      setSuccessMsg("");
+                    }}
                     className="login-toggle-link"
                   >
                     {isRegistering ? "لديك حساب بالفعل؟ سجل دخولك" : "ليس لديك حساب؟ أنشئ حساباً"}
@@ -344,7 +416,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
                 )}
               </div>
             </form>
-            )}
           </>
         )}
       </div>

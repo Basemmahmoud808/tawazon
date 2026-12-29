@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useEffect, useRef } from "react";
+import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useAdminGuard } from "./hooks/useAdminGuard";
 import { useAppData } from "./hooks/useAppData";
@@ -46,8 +46,15 @@ export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useLocalStorage<boolean>("tawazon_logged_in", false);
   const [userName, setUserName]   = useLocalStorage<string>("tawazon_user_name", "");
   const [theme, setTheme]         = useLocalStorage<"light" | "dark">("tawazon_theme", "light");
-  const [activeTab, setActiveTab] = useState<"home" | "archive" | "prayer" | "athkar" | "wird" | "admin">("home");
-  const [lastResetDate, setLastResetDate] = useLocalStorage<string>("tawazon_last_reset", "");
+  const [activeTab, setActiveTab] = useState<"home" | "archive" | "prayer" | "athkar" | "wird" | "admin">(() => {
+    try {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "home" || tab === "archive" || tab === "prayer" || tab === "athkar" || tab === "wird") {
+        return tab;
+      }
+    } catch {}
+    return "home";
+  });
   const isAdmin = useAdminGuard();
 
   // ── Data (habits, days, logs) via dedicated hook ───────────────────────────
@@ -93,13 +100,18 @@ export default function App() {
     return Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
   };
   const currentDayIndex = getChallengeDayIndex();
-  const todayPhase      = Math.floor(currentDayIndex / 30) + 1;
-  const todayLocalIdx   = currentDayIndex % 30;
+  const displayDayNumber = Math.max(1, Math.min(90, currentDayIndex + 1));
+  const todayPhase      = Math.max(1, Math.min(3, Math.floor(Math.max(0, currentDayIndex) / 30) + 1));
+  const todayLocalIdx   = currentDayIndex >= 0 && currentDayIndex < 90 ? currentDayIndex % 30 : -1;
 
-  const [activePhase, setActivePhase] = useState<number>(() => {
+  const [activePhase, setActivePhase] = useState<number>(() => todayPhase);
+
+  useEffect(() => {
+    if (!isDataReady) return;
     const elapsed = getChallengeDayIndex();
-    return Math.max(1, Math.min(3, Math.floor(elapsed / 30) + 1));
-  });
+    setActivePhase(Math.max(1, Math.min(3, Math.floor(Math.max(0, elapsed) / 30) + 1)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [challengeStartDate, isDataReady]);
 
   const handleResetChallenge = () => {
     if (window.confirm("هل أنت متأكد من رغبتك في إعادة بدء التحدي من اليوم وتصفير التقدم؟")) {
@@ -108,18 +120,20 @@ export default function App() {
     }
   };
 
-  // Auto-complete today in grid when all habits done
+  // Auto-complete today in grid when all habits done (without redundant writes)
   useEffect(() => {
+    if (!isDataReady) return;
     if (totalCount > 0 && completedCount === totalCount) {
       if (currentDayIndex >= 0 && currentDayIndex < 90) {
         setDaysCompleted((prev) => {
+          if (prev[currentDayIndex]) return prev;
           const next = [...prev];
           next[currentDayIndex] = true;
           return next;
         });
       }
     }
-  }, [completedCount, totalCount, currentDayIndex]);
+  }, [completedCount, totalCount, currentDayIndex, isDataReady, setDaysCompleted]);
 
   // ── Notifications ──────────────────────────────────────────────────────────
   const { notificationsEnabled, toggleNotifications } = useNotifications(isLoggedIn, completedCount, totalCount);
@@ -141,50 +155,93 @@ export default function App() {
         setUserId(user.uid);
         localStorage.setItem("tawazon_current_uid", user.uid);
       } else {
-        setUserId("guest");
-        localStorage.setItem("tawazon_current_uid", "guest");
+        const storedUid = localStorage.getItem("tawazon_current_uid");
+        if (storedUid === "guest") {
+          setUserId("guest");
+        } else {
+          // Signed-in session expired or signed out externally — return cleanly to Login
+          setUserId("guest");
+          setIsLoggedIn(false);
+          setUserName("");
+          localStorage.setItem("tawazon_current_uid", "guest");
+        }
       }
     });
     return unsub;
   }, [setIsLoggedIn, setUserName]);
 
-  // ── Log user activity ──────────────────────────────────────────────────────
-  const logUserActivity = async (name: string, method: string) => {
+  // ── Log user activity (deduplicated + 3s timeout on geo APIs) ─────────────
+  const lastLoggedKeyRef = useRef<string>("");
+  const logUserActivity = useCallback(async (name: string, method: string) => {
     if (!auth || !db) return;
+    const uid = auth.currentUser?.uid || "guest";
+    const dedupeKey = `${uid}:${method}`;
+    if (lastLoggedKeyRef.current === dedupeKey) return;
+    lastLoggedKeyRef.current = dedupeKey;
+
+    const fetchWithTimeout = async (url: string, ms = 3000) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ms);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     try {
       let ip = "unknown", city = "", country = "";
       try {
-        const ipRes  = await fetch("https://api.ipify.org?format=json");
-        const ipData = await ipRes.json();
-        ip = ipData.ip;
-        const geoRes  = await fetch(`https://ipapi.co/${ip}/json/`);
-        const geoData = await geoRes.json();
-        city = geoData.city || "";
-        country = geoData.country_name || "";
+        const ipRes = await fetchWithTimeout("https://api.ipify.org?format=json");
+        if (ipRes.ok) {
+          const ipData = await ipRes.json();
+          ip = ipData.ip || "unknown";
+          if (ip !== "unknown") {
+            const geoRes = await fetchWithTimeout(`https://ipapi.co/${ip}/json/`);
+            if (geoRes.ok) {
+              const geoData = await geoRes.json();
+              city = geoData.city || "";
+              country = geoData.country_name || "";
+            }
+          }
+        }
       } catch {}
       await addDoc(collection(db, "user_activity"), {
-        uid: auth.currentUser?.uid || "guest",
-        name, email: auth.currentUser?.email || "",
+        uid,
+        name,
+        email: auth.currentUser?.email || "",
         phone: auth.currentUser?.phoneNumber || "",
-        method, ip, city, country,
-        timestamp: Date.now(), loginCount: 1,
+        method,
+        ip,
+        city,
+        country,
+        timestamp: Date.now(),
+        loginCount: 1,
         serverTime: serverTimestamp(),
       });
     } catch {}
-  };
+  }, []);
 
-  const handleLoginSuccess = (name: string, method: string) => {
+  const handleLoginSuccess = useCallback((name: string, method: string) => {
     setUserName(name);
     setIsLoggedIn(true);
-    if (auth?.currentUser) {
+    if (auth?.currentUser && method !== "guest") {
       setUserId(auth.currentUser.uid);
       localStorage.setItem("tawazon_current_uid", auth.currentUser.uid);
+    } else {
+      setUserId("guest");
+      localStorage.setItem("tawazon_current_uid", "guest");
     }
-    logUserActivity(name, method);
-  };
+    void logUserActivity(name, method);
+  }, [logUserActivity, setIsLoggedIn, setUserName]);
 
   const handleLogout = async () => {
-    if (!window.confirm("هل ترغب في تسجيل الخروج من تطبيق توازن؟")) return;
+    const isGuest = userId === "guest";
+    const promptMsg = isGuest
+      ? "هل تريد الانتقال لصفحة تسجيل الدخول لحفظ ومزامنة بياناتك على كل أجهزتك؟"
+      : "هل ترغب في تسجيل الخروج من تطبيق توازن؟";
+    if (!window.confirm(promptMsg)) return;
+    lastLoggedKeyRef.current = "";
     try { if (auth?.currentUser) await signOut(auth); } catch {}
     setIsLoggedIn(false);
     setUserName("");
@@ -193,14 +250,18 @@ export default function App() {
     if (activeTab === "admin") setActiveTab("home");
   };
 
-  // ── Daily reset ────────────────────────────────────────────────────────────
+  // ── Daily reset (per-user, only after data loads) ──────────────────────────
   useEffect(() => {
+    if (!isDataReady) return;
     const today = new Date().toDateString();
-    if (lastResetDate !== today) {
-      setHabits(habits.map((h) => ({ ...h, completed: false })));
-      setLastResetDate(today);
+    const resetKey = `tawazon_${userId}_last_reset`;
+    let savedReset = "";
+    try { savedReset = localStorage.getItem(resetKey) || ""; } catch {}
+    if (savedReset !== today) {
+      setHabits((prev) => prev.map((h) => (h.completed ? { ...h, completed: false } : h)));
+      try { localStorage.setItem(resetKey, today); } catch {}
     }
-  }, [lastResetDate, habits, setHabits, setLastResetDate]);
+  }, [isDataReady, userId, setHabits]);
 
   // ── Today's note ───────────────────────────────────────────────────────────
   const [todayNote, setTodayNote]           = useState("");
@@ -208,10 +269,16 @@ export default function App() {
   const hasInitializedNote = useRef(false);
 
   useEffect(() => {
+    hasInitializedNote.current = false;
+    setTodayNote("");
+  }, [userId]);
+
+  useEffect(() => {
     if (!isDataReady || hasInitializedNote.current) return;
     const todayRaw = new Date().toDateString();
     const log = dailyLogs.find((l) => l.rawDate === todayRaw);
-    if (log) { setTodayNote(log.note || ""); hasInitializedNote.current = true; }
+    setTodayNote(log?.note || "");
+    hasInitializedNote.current = true;
   }, [dailyLogs, isDataReady]);
 
   const handleSaveDay = () => {
@@ -353,8 +420,12 @@ export default function App() {
                 توازن
               </h2>
               <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                <div style={userAvatarCircleMini} onClick={handleLogout} title="تسجيل الخروج">
-                  {userName?.charAt(0) || "ب"}
+                <div
+                  style={userAvatarCircleMini}
+                  onClick={handleLogout}
+                  title={userId === "guest" ? "تسجيل الدخول لحفظ بياناتك" : "تسجيل الخروج"}
+                >
+                  {userName?.charAt(0) || "ت"}
                 </div>
                 <button onClick={toggleNotifications} style={cardHeaderIconBtnStyle} title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill={notificationsEnabled ? "var(--brand)" : "none"} stroke={notificationsEnabled ? "var(--brand)" : "var(--text-muted)"} strokeWidth="2">
@@ -481,7 +552,7 @@ export default function App() {
                     <button onClick={() => setActivePhase(p => Math.max(1, p - 1))} disabled={activePhase === 1}
                       style={{ background: "none", border: "none", color: activePhase === 1 ? "var(--text-muted)" : "var(--gold)", cursor: activePhase === 1 ? "not-allowed" : "pointer", fontSize: "14px", fontWeight: "bold" }}>{"<"}</button>
                     <span style={{ ...monthTitleStyle, color: "var(--gold)" }}>
-                      المرحلة {activePhase} (اليوم {currentDayIndex >= 0 && currentDayIndex < 90 ? currentDayIndex + 1 : 90} من 90)
+                      المرحلة {activePhase} (اليوم {displayDayNumber} من 90)
                     </span>
                     <button onClick={() => setActivePhase(p => Math.min(3, p + 1))} disabled={activePhase === 3}
                       style={{ background: "none", border: "none", color: activePhase === 3 ? "var(--text-muted)" : "var(--gold)", cursor: activePhase === 3 ? "not-allowed" : "pointer", fontSize: "14px", fontWeight: "bold" }}>{">"}</button>
