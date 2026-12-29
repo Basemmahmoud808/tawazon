@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'basemmahmoud545@gmail.com';
+    }
+
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /user_activity/{docId} {
+      allow create: if request.resource.data.keys().hasAll(['uid', 'name', 'method', 'timestamp'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.method is string
+        && request.resource.data.method.size() <= 30;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /developer_messages/{docId} {
+      allow create: if request.resource.data.keys().hasAll(['message', 'category', 'timestamp', 'status'])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 3000
+        && request.resource.data.status == 'pending';
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
