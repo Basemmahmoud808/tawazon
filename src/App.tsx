@@ -149,6 +149,15 @@ export default function App() {
     if (!auth) return;
     const unsub = onAuthStateChanged(auth, (user) => {
       if (user) {
+        const isPasswordOnly =
+          user.providerData.length > 0 &&
+          user.providerData.every((p) => p.providerId === "password");
+        if (isPasswordOnly && !user.emailVerified) {
+          // Keep Login mounted in verification-pending mode until email is confirmed
+          setIsLoggedIn(false);
+          setUserId("guest");
+          return;
+        }
         const name = user.displayName || user.email?.split("@")[0] || "مستخدم توازن";
         setUserName(name);
         setIsLoggedIn(true);

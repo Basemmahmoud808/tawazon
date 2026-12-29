@@ -1110,6 +1110,26 @@ body.dark-mode .login-success-alert {
   box-shadow: 0 10px 24px rgba(17,24,39,0.12);
 }
 
+.login-suggestion-btn {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #c81e1e;
+  background-color: #ffffff;
+  color: #c81e1e;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  direction: ltr;
+}
+
+body.dark-mode .login-suggestion-btn {
+  background-color: rgba(248, 113, 113, 0.14);
+  border-color: #f87171;
+  color: #fca5a5;
+}
+
 .login-form {
   display: flex;
   flex-direction: column;
