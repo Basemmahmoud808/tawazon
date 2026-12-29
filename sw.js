@@ -3,9 +3,8 @@
    يتيح العمل بدون إنترنت ويخزن الموارد الأساسية في الـ Cache
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const CACHE_NAME = "tawazon-v2";
+const CACHE_NAME = "tawazon-v3";
 
-// الموارد الأساسية التي يجب تخزينها فوراً عند التثبيت
 const CORE_ASSETS = [
   "/",
   "/index.html",
@@ -16,10 +15,7 @@ const CORE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(CORE_ASSETS).catch(() => {
-        // لا نوقف التثبيت لو فشل تحميل بعض الموارد
-        return Promise.resolve();
-      });
+      return cache.addAll(CORE_ASSETS).catch(() => Promise.resolve());
     })
   );
   self.skipWaiting();
@@ -39,31 +35,48 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// ─── Fetch: استراتيجية Network First مع Fallback للـ Cache ──────────────────
+// ─── Fetch: Network First مع تجاهل Firebase والـ APIs الخارجية ───────────────
 self.addEventListener("fetch", (event) => {
-  // نتجاهل طلبات غير GET أو طلبات الـ APIs الخارجية
   if (event.request.method !== "GET") return;
 
   const url = new URL(event.request.url);
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
-  // نتجاهل Firebase وطلبات الـ APIs الخارجية — لا نخزنها
   if (
     url.hostname.includes("firebaseapp.com") ||
+    url.hostname.includes("firebaseio.com") ||
     url.hostname.includes("googleapis.com") ||
+    url.hostname.includes("google.com") ||
+    url.hostname.includes("gstatic.com") ||
     url.hostname.includes("ipify.org") ||
     url.hostname.includes("ipapi.co") ||
     url.hostname.includes("aladhan.com") ||
+    url.hostname.includes("alquran.cloud") ||
     url.hostname.includes("framerusercontent.com")
   ) {
     return;
   }
 
+  // Always check the network freshly for navigation requests so new builds load cleanly
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request, { cache: "no-cache" })
+        .then((response) => {
+          if (response && response.status === 200 && response.type === "basic") {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match("/index.html").then((c) => c || new Response("غير متاح offline", { status: 503 })))
+    );
+    return;
+  }
+
   event.respondWith(
-    // Network First: نحاول الشبكة أولاً
     fetch(event.request)
       .then((response) => {
-        // نخزن الاستجابة الناجحة في الـ Cache
-        if (response && response.status === 200) {
+        if (response && response.status === 200 && response.type === "basic") {
           const responseClone = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseClone);
@@ -71,16 +84,8 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => {
-        // إذا فشلت الشبكة، نرجع من الـ Cache
-        return caches.match(event.request).then((cached) => {
-          if (cached) return cached;
-          // للتنقل بين الصفحات، نرجع index.html كـ SPA fallback
-          if (event.request.mode === "navigate") {
-            return caches.match("/index.html");
-          }
-          return new Response("غير متاح offline", { status: 503 });
-        });
-      })
+      .catch(() =>
+        caches.match(event.request).then((cached) => cached || new Response("غير متاح offline", { status: 503 }))
+      )
   );
 });
