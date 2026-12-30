@@ -328,11 +328,13 @@ h3 { font-size: 20px; }
   box-shadow: var(--shadow-xs), 0 8px 20px rgba(0,0,0,0.02);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  max-width: 100%;
-  overflow: auto;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
-  margin: 0 auto 28px;
+  margin: 0 auto 24px;
   width: max-content;
+  flex-shrink: 0;
 }
 
 .nav-links::-webkit-scrollbar {
