@@ -363,17 +363,19 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     return ayahs.filter((a) => a.numberInSurah >= s && a.numberInSurah <= e);
   }, [ayahs, reciteScope, rangeStart, rangeEnd]);
 
-  const { targetWords, ayahWordOffsets } = useMemo(() => {
+  const { targetWords, ayahWordOffsets, tokenizedByAyah } = useMemo(() => {
     const tokens: ReturnType<typeof tokenizeAyahWords> = [];
     const offsets: Record<number, number> = {};
+    const byAyah: Record<number, ReturnType<typeof tokenizeAyahWords>> = {};
     for (const a of reciteAyahs) {
       offsets[a.numberInSurah] = tokens.length;
       const words = tokenizeAyahWords(a.text, a.numberInSurah);
+      byAyah[a.numberInSurah] = words;
       for (const w of words) {
         tokens.push({ ...w, index: tokens.length });
       }
     }
-    return { targetWords: tokens, ayahWordOffsets: offsets };
+    return { targetWords: tokens, ayahWordOffsets: offsets, tokenizedByAyah: byAyah };
   }, [reciteAyahs]);
 
   const fullCombinedTranscript = useMemo(
@@ -1003,7 +1005,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             >
               {reciteAyahs.map((ayah) => {
                 const startOffset = ayahWordOffsets[ayah.numberInSurah] ?? 0;
-                const words = tokenizeAyahWords(ayah.text, ayah.numberInSurah);
+                const words = tokenizedByAyah[ayah.numberInSurah] || [];
 
                 return (
                   <React.Fragment key={ayah.numberInSurah}>

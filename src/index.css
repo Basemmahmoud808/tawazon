@@ -512,26 +512,29 @@ tbody tr:hover td {
     padding: 10px var(--spacing-md);
   }
 
-  /* Bottom nav bar on mobile */
+  /* Bottom nav bar on mobile — centered, full-width, zero GPU blur lag */
   .nav-links {
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
-    width: auto;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
-    background: color-mix(in srgb, var(--bg-glass) 90%, var(--brand) 10%);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    border-radius: 18px 18px 0 0;
+    flex-wrap: nowrap;
+    background: var(--bg-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border-top: 1px solid var(--bg-accent);
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     display: flex;
     justify-content: space-around;
     align-items: center;
     gap: 0;
     z-index: 999;
-    box-shadow: 0 -4px 20px rgba(0,0,0,0.06);
-    transition: background-color 0.4s ease;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.08);
+    transition: none;
   }
 
   .nav-button {
