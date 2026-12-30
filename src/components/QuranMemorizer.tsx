@@ -837,6 +837,109 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             </div>
           </div>
 
+          {/* Clean Non-Overlapping Recitation Control Bar (right above Mushaf) */}
+          <div
+            className="card"
+            style={{
+              ...surfaceCardStyle,
+              padding: "12px 16px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <button
+                onClick={() => (isListening ? stopListening() : startListening())}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "10px 18px",
+                  borderRadius: "999px",
+                  border: "none",
+                  backgroundColor: isListening ? "#22C55E" : "var(--brand)",
+                  color: "#fff",
+                  fontSize: "13px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  boxShadow: "0 4px 12px rgba(17, 91, 61, 0.25)",
+                }}
+                title={isListening ? "إيقاف التسميع" : "ابدأ التسميع بصوتك"}
+              >
+                {isListening ? <Square size={16} fill="#fff" /> : <Mic size={18} />}
+                <span>{isListening ? "إيقاف التسميع" : "ابدأ التسميع بصوتك"}</span>
+              </button>
+
+              <button
+                onClick={() => setHideWordsInRecite((v) => !v)}
+                style={secondaryPillBtnStyle}
+                title={hideWordsInRecite ? "إظهار النص" : "إخفاء النص"}
+              >
+                {hideWordsInRecite ? <Eye size={15} /> : <EyeOff size={15} />}
+                <span>{hideWordsInRecite ? "إظهار" : "إخفاء"}</span>
+              </button>
+
+              <button
+                onClick={resetReciteSession}
+                style={secondaryPillBtnStyle}
+                title="إعادة التسميع"
+              >
+                <RotateCcw size={15} />
+                <span>إعادة</span>
+              </button>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <button
+                onClick={() => setShowMistakesPanel((v) => !v)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  padding: "7px 12px",
+                  borderRadius: "999px",
+                  border: "1px solid var(--bg-accent)",
+                  backgroundColor: alignment.mistakes.length > 0 ? "#FEE2E2" : "var(--bg-primary)",
+                  color: alignment.mistakes.length > 0 ? "#DC2626" : "var(--text-main)",
+                  fontSize: "12px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                }}
+              >
+                <span>الأخطاء: {alignment.mistakes.length}</span>
+              </button>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "6px 10px",
+                  borderRadius: "999px",
+                  backgroundColor: "var(--bg-primary)",
+                  border: "1px solid var(--bg-accent)",
+                  fontSize: "13px",
+                  fontWeight: "800",
+                  color: "var(--text-main)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                <span
+                  style={{
+                    width: "8px",
+                    height: "8px",
+                    borderRadius: "50%",
+                    backgroundColor: isListening ? "#EF4444" : "var(--text-muted)",
+                  }}
+                />
+                <span>{formatTimer(reciteSeconds)}</span>
+              </div>
+            </div>
+          </div>
+
           {/* Continuous Mushaf Sheet */}
           <div
             className="card"
@@ -1107,111 +1210,6 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             </div>
           )}
 
-          {/* Tarteel-Style Sticky Control Pill (never overlaps bottom nav on mobile) */}
-          <div
-            style={{
-              position: "sticky",
-              bottom: "76px",
-              alignSelf: "center",
-              zIndex: 50,
-              backgroundColor: "var(--bg-card)",
-              border: "1.5px solid var(--bg-accent)",
-              borderRadius: "999px",
-              padding: "8px 14px",
-              boxShadow: "0 12px 30px rgba(0, 0, 0, 0.16)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexWrap: "wrap",
-              gap: "8px",
-              maxWidth: "100%",
-              marginTop: "10px",
-            }}
-          >
-            {/* Big Green Mic / Stop Button */}
-            <button
-              onClick={() => (isListening ? stopListening() : startListening())}
-              style={{
-                width: "46px",
-                height: "46px",
-                borderRadius: "50%",
-                border: "none",
-                backgroundColor: isListening ? "#22C55E" : "var(--brand)",
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                boxShadow: "0 4px 12px rgba(17, 91, 61, 0.3)",
-                flexShrink: 0,
-              }}
-              title={isListening ? "إيقاف التسميع" : "ابدأ التسميع بصوتك"}
-            >
-              {isListening ? <Square size={18} fill="#fff" /> : <Mic size={20} />}
-            </button>
-
-            {/* Hide/Show Toggle */}
-            <button
-              onClick={() => setHideWordsInRecite((v) => !v)}
-              style={floatingMiniBtnStyle}
-              title={hideWordsInRecite ? "إظهار النص" : "إخفاء النص"}
-            >
-              {hideWordsInRecite ? <Eye size={16} /> : <EyeOff size={16} />}
-            </button>
-
-            {/* Reset */}
-            <button
-              onClick={resetReciteSession}
-              style={floatingMiniBtnStyle}
-              title="إعادة التسميع"
-            >
-              <RotateCcw size={16} />
-            </button>
-
-            {/* Mistakes Counter */}
-            <button
-              onClick={() => setShowMistakesPanel((v) => !v)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "5px",
-                padding: "7px 12px",
-                borderRadius: "999px",
-                border: "1px solid var(--bg-accent)",
-                backgroundColor: alignment.mistakes.length > 0 ? "#FEE2E2" : "var(--bg-primary)",
-                color: alignment.mistakes.length > 0 ? "#DC2626" : "var(--text-main)",
-                fontSize: "12px",
-                fontWeight: "800",
-                cursor: "pointer",
-              }}
-            >
-              <span>الأخطاء: {alignment.mistakes.length}</span>
-            </button>
-
-            {/* Live Recording Timer */}
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "0 8px",
-                fontSize: "13px",
-                fontWeight: "800",
-                color: "var(--text-main)",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              <span
-                style={{
-                  width: "8px",
-                  height: "8px",
-                  borderRadius: "50%",
-                  backgroundColor: isListening ? "#EF4444" : "var(--text-muted)",
-                }}
-              />
-              <span>{formatTimer(reciteSeconds)}</span>
-            </div>
-          </div>
         </div>
       ) : mode === "test" ? (
         /* ═══════════════════════════════════════════════════════════════════════
@@ -1736,19 +1734,6 @@ const secondaryPillBtnStyle: React.CSSProperties = {
   color: "var(--text-main)",
   fontSize: "12px",
   fontWeight: "700",
-  cursor: "pointer",
-};
-
-const floatingMiniBtnStyle: React.CSSProperties = {
-  width: "36px",
-  height: "36px",
-  borderRadius: "50%",
-  border: "1px solid var(--bg-accent)",
-  backgroundColor: "var(--bg-primary)",
-  color: "var(--text-main)",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
   cursor: "pointer",
 };
 
