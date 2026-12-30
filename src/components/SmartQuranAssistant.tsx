@@ -51,8 +51,25 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
   onSetDailyTarget,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+
+  // Draggable floating button position (stored in localStorage)
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => {
+    try {
+      const saved = localStorage.getItem("tawazon_bot_pos_v1");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    if (typeof window !== "undefined") {
+      return {
+        x: 16,
+        y: Math.max(80, window.innerHeight - 150),
+      };
+    }
+    return { x: 16, y: 500 };
+  });
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -681,44 +698,144 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
     void processUserQuery(q);
   };
 
-  return (
-    <>
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: pos.x,
+      origY: pos.y,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+      dragRef.current.moved = true;
+    }
+    const maxX = Math.max(10, window.innerWidth - 70);
+    const maxY = Math.max(10, window.innerHeight - 70);
+    const nextX = Math.max(8, Math.min(maxX, dragRef.current.origX + dx));
+    const nextY = Math.max(8, Math.min(maxY, dragRef.current.origY + dy));
+    setPos({ x: nextX, y: nextY });
+  };
+
+  const handlePointerUp = () => {
+    if (!dragRef.current) return;
+    const wasMoved = dragRef.current.moved;
+    dragRef.current = null;
+    if (wasMoved) {
+      try {
+        localStorage.setItem("tawazon_bot_pos_v1", JSON.stringify(pos));
+      } catch {}
+    } else {
+      setIsOpen((v) => !v);
+    }
+  };
+
+  if (isHidden) {
+    return (
       <button
-        onClick={() => setIsOpen((v) => !v)}
+        onClick={() => setIsHidden(false)}
         style={{
           position: "fixed",
-          bottom: "22px",
-          left: "22px",
+          bottom: "82px",
+          left: "10px",
+          zIndex: 9000,
+          width: "36px",
+          height: "36px",
+          borderRadius: "50%",
+          border: "1px solid var(--bg-accent)",
+          backgroundColor: "var(--bg-card)",
+          color: "var(--brand)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          cursor: "pointer",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+          opacity: 0.85,
+        }}
+        title="إظهار المساعد الذكي"
+      >
+        <Bot size={18} />
+      </button>
+    );
+  }
+
+  return (
+    <>
+      <div
+        style={{
+          position: "fixed",
+          left: `${pos.x}px`,
+          top: `${pos.y}px`,
           zIndex: 9000,
           display: "flex",
           alignItems: "center",
-          gap: "8px",
-          padding: "12px 18px",
-          borderRadius: "999px",
-          border: "none",
-          backgroundColor: "var(--brand)",
-          color: "#FFFFFF",
-          fontSize: "14px",
-          fontWeight: "800",
-          cursor: "pointer",
-          boxShadow: "0 10px 26px rgba(17, 91, 61, 0.35)",
+          gap: "4px",
         }}
-        title="المساعد الذكي الموثق للتحفيظ"
       >
-        {isOpen ? <X size={18} /> : <Bot size={18} />}
-        <span>{isOpen ? "إغلاق المساعد" : "المساعد الذكي"}</span>
-      </button>
+        <button
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+            padding: "10px 14px",
+            borderRadius: "999px",
+            border: "none",
+            backgroundColor: "var(--brand)",
+            color: "#FFFFFF",
+            fontSize: "13px",
+            fontWeight: "800",
+            cursor: "grab",
+            touchAction: "none",
+            boxShadow: "0 8px 22px rgba(17, 91, 61, 0.35)",
+          }}
+          title="اسحب لتحريك المساعد أو اضغط للفتح"
+        >
+          {isOpen ? <X size={17} /> : <Bot size={17} />}
+          <span>{isOpen ? "إغلاق" : "المساعد الذكي"}</span>
+        </button>
+        {!isOpen && (
+          <button
+            onClick={() => setIsHidden(true)}
+            style={{
+              width: "24px",
+              height: "24px",
+              borderRadius: "50%",
+              border: "1px solid var(--bg-accent)",
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-muted)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              fontSize: "11px",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+            }}
+            title="إخفاء الزر مؤقتاً"
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
 
       {isOpen && (
         <div
           style={{
             position: "fixed",
             bottom: "80px",
-            left: "22px",
+            left: "16px",
             width: "min(400px, calc(100vw - 32px))",
-            height: "540px",
+            height: "520px",
             maxHeight: "calc(100vh - 110px)",
-            zIndex: 9000,
+            zIndex: 9100,
             backgroundColor: "var(--bg-card)",
             border: "1.5px solid var(--bg-accent)",
             borderRadius: "22px",

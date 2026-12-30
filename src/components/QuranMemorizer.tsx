@@ -707,7 +707,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
         /* ═══════════════════════════════════════════════════════════════════════
            MODE 2: TARTEEL-STYLE CONTINUOUS MUSHAF VOICE RECITATION
            ═══════════════════════════════════════════════════════════════════════ */
-        <div style={{ display: "flex", flexDirection: "column", gap: "14px", paddingBottom: "84px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px", paddingBottom: "24px" }}>
           {/* Top Scope & Helper Bar */}
           <div className="card" style={surfaceCardStyle}>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
@@ -1107,23 +1107,25 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             </div>
           )}
 
-          {/* Tarteel-Style Floating Bottom Control Pill */}
+          {/* Tarteel-Style Sticky Control Pill (never overlaps bottom nav on mobile) */}
           <div
             style={{
-              position: "fixed",
-              bottom: "20px",
-              left: "50%",
-              transform: "translateX(-50%)",
-              zIndex: 8500,
+              position: "sticky",
+              bottom: "76px",
+              alignSelf: "center",
+              zIndex: 50,
               backgroundColor: "var(--bg-card)",
               border: "1.5px solid var(--bg-accent)",
               borderRadius: "999px",
               padding: "8px 14px",
-              boxShadow: "0 14px 36px rgba(0, 0, 0, 0.22)",
+              boxShadow: "0 12px 30px rgba(0, 0, 0, 0.16)",
               display: "flex",
               alignItems: "center",
-              gap: "10px",
-              maxWidth: "calc(100vw - 24px)",
+              justifyContent: "center",
+              flexWrap: "wrap",
+              gap: "8px",
+              maxWidth: "100%",
+              marginTop: "10px",
             }}
           >
             {/* Big Green Mic / Stop Button */}
