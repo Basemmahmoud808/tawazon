@@ -180,12 +180,10 @@ export default function App() {
     void logUserActivity(name, method);
   }, [logUserActivity, setIsLoggedIn, setUserName]);
 
-  const handleLogout = async () => {
-    const isGuest = userId === "guest";
-    const promptMsg = isGuest
-      ? "هل تريد الانتقال لصفحة تسجيل الدخول لحفظ تقدمك في الحفظ ومزامنته على كل أجهزتك؟"
-      : "هل ترغب في تسجيل الخروج من منصة توازن؟";
-    if (!window.confirm(promptMsg)) return;
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
+  const performLogout = async () => {
+    setShowAuthModal(false);
     lastLoggedKeyRef.current = "";
     try { if (auth?.currentUser) await signOut(auth); } catch {}
     setIsLoggedIn(false);
@@ -193,6 +191,15 @@ export default function App() {
     setUserId("guest");
     localStorage.setItem("tawazon_current_uid", "guest");
     if (activeTab === "admin") setActiveTab("home");
+  };
+
+  const handleLogout = () => {
+    if (userId === "guest") {
+      // Guest clicked "تسجيل الدخول" — go straight to Login page without an annoying confirm box
+      void performLogout();
+      return;
+    }
+    setShowAuthModal(true);
   };
 
   // ── Welcome / Onboarding Modal ─────────────────────────────────────────────
@@ -522,6 +529,72 @@ export default function App() {
         onOpenSurah={handleOpenSurah}
         onSetDailyTarget={setDailyTarget}
       />
+
+      {/* ── Styled Logout Confirmation Modal ── */}
+      {showAuthModal && (
+        <div style={modalOverlayStyle} onClick={() => setShowAuthModal(false)}>
+          <div
+            style={{ ...duaModalContentStyle, maxWidth: "400px", padding: "26px 24px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                width: "52px",
+                height: "52px",
+                borderRadius: "16px",
+                backgroundColor: "var(--brand-light)",
+                color: "var(--brand)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: "14px",
+              }}
+            >
+              <LogOut size={24} />
+            </div>
+            <h3 style={{ margin: "0 0 8px", color: "var(--text-main)", fontSize: "18px", fontWeight: "900", fontFamily: "Thmanyah Serif Display, serif" }}>
+              تسجيل الخروج
+            </h3>
+            <p style={{ margin: "0 0 22px", fontSize: "13px", lineHeight: "1.7", color: "var(--text-muted)" }}>
+              هل ترغب في تسجيل الخروج من حسابك؟ تقدمك محفوظ في السحابة ويمكنك العودة في أي وقت.
+            </p>
+            <div style={{ display: "flex", gap: "10px", width: "100%" }}>
+              <button
+                onClick={() => void performLogout()}
+                style={{
+                  flex: 1,
+                  padding: "11px",
+                  borderRadius: "12px",
+                  border: "none",
+                  backgroundColor: "#DC2626",
+                  color: "#FFFFFF",
+                  fontWeight: "800",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                نعم، خروج
+              </button>
+              <button
+                onClick={() => setShowAuthModal(false)}
+                style={{
+                  flex: 1,
+                  padding: "11px",
+                  borderRadius: "12px",
+                  border: "1px solid var(--bg-accent)",
+                  backgroundColor: "var(--bg-primary)",
+                  color: "var(--text-main)",
+                  fontWeight: "700",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Developer Modal ── */}
       {showDeveloperModal && (
