@@ -118,6 +118,8 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
   // Range & Repeat Controls
   const [rangeStart, setRangeStart] = useState(1);
   const [rangeEnd, setRangeEnd] = useState(Math.min(5, surahMeta.ayahCount));
+  const [rangeStartStr, setRangeStartStr] = useState("1");
+  const [rangeEndStr, setRangeEndStr] = useState(String(Math.min(5, surahMeta.ayahCount)));
   const [repeatPerAyah, setRepeatPerAyah] = useState<number>(3);
   const [repeatRange, setRepeatRange] = useState<number>(1);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
@@ -167,8 +169,11 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
   useEffect(() => {
     stopListening();
     resetTranscript();
+    const initialEnd = Math.min(5, surahMeta.ayahCount);
     setRangeStart(1);
-    setRangeEnd(Math.min(5, surahMeta.ayahCount));
+    setRangeEnd(initialEnd);
+    setRangeStartStr("1");
+    setRangeEndStr(String(initialEnd));
     setManualRevealedIndices(new Set());
     setShowMistakesPanel(false);
     setReciteSeconds(0);
@@ -1475,8 +1480,20 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                     type="number"
                     min={1}
                     max={surahMeta.ayahCount}
-                    value={rangeStart}
-                    onChange={(e) => setRangeStart(Math.max(1, Math.min(surahMeta.ayahCount, Number(e.target.value) || 1)))}
+                    value={rangeStartStr}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRangeStartStr(val);
+                      const num = Number(val);
+                      if (val !== "" && !Number.isNaN(num) && num >= 1) {
+                        setRangeStart(Math.min(surahMeta.ayahCount, num));
+                      }
+                    }}
+                    onBlur={() => {
+                      const num = Math.max(1, Math.min(surahMeta.ayahCount, Number(rangeStartStr) || 1));
+                      setRangeStart(num);
+                      setRangeStartStr(String(num));
+                    }}
                     style={numInputStyle}
                   />
                 </label>
@@ -1486,8 +1503,20 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                     type="number"
                     min={1}
                     max={surahMeta.ayahCount}
-                    value={rangeEnd}
-                    onChange={(e) => setRangeEnd(Math.max(1, Math.min(surahMeta.ayahCount, Number(e.target.value) || 1)))}
+                    value={rangeEndStr}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRangeEndStr(val);
+                      const num = Number(val);
+                      if (val !== "" && !Number.isNaN(num) && num >= 1) {
+                        setRangeEnd(Math.min(surahMeta.ayahCount, num));
+                      }
+                    }}
+                    onBlur={() => {
+                      const num = Math.max(1, Math.min(surahMeta.ayahCount, Number(rangeEndStr) || 1));
+                      setRangeEnd(num);
+                      setRangeEndStr(String(num));
+                    }}
                     style={numInputStyle}
                   />
                 </label>
