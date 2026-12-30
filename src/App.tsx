@@ -1,142 +1,80 @@
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { BookOpen, HeartHandshake, X, MessageSquare, Mail, CheckCircle2 } from "lucide-react";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useAdminGuard } from "./hooks/useAdminGuard";
-import { useAppData } from "./hooks/useAppData";
+import { useQuranMemorization } from "./hooks/useQuranMemorization";
 import { useNotifications } from "./hooks/useNotifications";
 import { useDeveloperContact } from "./hooks/useDeveloperContact";
 import { Login } from "./components/Login";
-import type { DailyLog } from "./components/HistoryArchive";
+import { MemorizationDashboard } from "./components/MemorizationDashboard";
+import { QuranMemorizer } from "./components/QuranMemorizer";
+import { SmartQuranAssistant } from "./components/SmartQuranAssistant";
 
-// ─── Lazy imports ──────────────────────────────────────────────────────────────
-const AdminPanel    = lazy(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
-const PrayerTimes   = lazy(() => import("./components/PrayerTimes").then((m) => ({ default: m.PrayerTimes })));
-const Athkar        = lazy(() => import("./components/Athkar").then((m) => ({ default: m.Athkar })));
-const DailyWird     = lazy(() => import("./components/DailyWird").then((m) => ({ default: m.DailyWird })));
-const HistoryArchive = lazy(() => import("./components/HistoryArchive").then((m) => ({ default: m.HistoryArchive })));
+// ─── Lazy imports for instant initial load ───────────────────────────────────
+const MushafReader     = lazy(() => import("./components/MushafReader").then((m) => ({ default: m.MushafReader })));
+const MemorizationPlan = lazy(() => import("./components/MemorizationPlan").then((m) => ({ default: m.MemorizationPlan })));
+const AdminPanel       = lazy(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const PrayerTimes      = lazy(() => import("./components/PrayerTimes").then((m) => ({ default: m.PrayerTimes })));
+const Athkar           = lazy(() => import("./components/Athkar").then((m) => ({ default: m.Athkar })));
 
 // ─── Firebase ────────────────────────────────────────────────────────────────
 import { signOut, onAuthStateChanged } from "firebase/auth";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "./firebase";
 
-// ─── Quran Verses ─────────────────────────────────────────────────────────────
-const QURANIC_VERSES = [
-  { ayah: "الَّذِينَ آمَنُوا وَتَطْمَئِنُّ قُلُوبُهُم بِذِكْرِ اللَّهِ ۗ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ", surah: "سورة الرعد - الآية 28" },
-  { ayah: "وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا * وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ", surah: "سورة الطلاق - الآية 2-3" },
-  { ayah: "إِنَّ مَعَ الْعُسْرِ يُسْرًا", surah: "سورة الشرح - الآية 6" },
-  { ayah: "فَإِنِّي قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ", surah: "سورة البقرة - الآية 186" },
-  { ayah: "ادْعُونِي أَسْتَجِبْ لَكُمْ", surah: "سورة غافر - الآية 60" },
-  { ayah: "وَاسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى الْخَاشِعِينَ", surah: "سورة البقرة - الآية 45" },
-  { ayah: "لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ", surah: "سورة إبراهيم - الآية 7" },
-  { ayah: "لا تَحْزَنْ إِنَّ اللَّهَ مَعَنَا", surah: "سورة التوبة - الآية 40" },
-  { ayah: "وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ", surah: "سورة الطلاق - الآية 3" },
-  { ayah: "إِنَّ اللَّهَ مَعَ الصَّابِرِينَ", surah: "سورة البقرة - الآية 153" },
-  { ayah: "وَوَجَدَكَ ضَالًّا فَهَدَىٰ", surah: "سورة الضحى - الآية 7" },
-  { ayah: "وَالذَّاكِرِينَ اللَّهَ كَثِيرًا وَالذَّاكِرَاتِ أَعَدَّ اللَّهُ لَهُم مَّغْفِرَةً وَأَجْرًا عَظِيمًا", surah: "سورة الأحزاب - الآية 35" },
-];
+type ActiveTab = "home" | "memorizer" | "mushaf" | "plan" | "prayer" | "athkar" | "admin";
 
-function randomAyah() {
-  return QURANIC_VERSES[Math.floor(Math.random() * QURANIC_VERSES.length)];
-}
-
-// ─── App ──────────────────────────────────────────────────────────────────────
 export default function App() {
   // ── Auth & User ────────────────────────────────────────────────────────────
-  const [userId, setUserId]       = useState<string>(() => localStorage.getItem("tawazon_current_uid") || "guest");
+  const [userId, setUserId]         = useState<string>(() => localStorage.getItem("tawazon_current_uid") || "guest");
   const [isLoggedIn, setIsLoggedIn] = useLocalStorage<boolean>("tawazon_logged_in", false);
-  const [userName, setUserName]   = useLocalStorage<string>("tawazon_user_name", "");
-  const [theme, setTheme]         = useLocalStorage<"light" | "dark">("tawazon_theme", "light");
-  const [activeTab, setActiveTab] = useState<"home" | "archive" | "prayer" | "athkar" | "wird" | "admin">(() => {
+  const [userName, setUserName]     = useLocalStorage<string>("tawazon_user_name", "");
+  const [theme, setTheme]           = useLocalStorage<"light" | "dark">("tawazon_theme", "light");
+  const [activeTab, setActiveTab]   = useState<ActiveTab>(() => {
     try {
       const tab = new URLSearchParams(window.location.search).get("tab");
-      if (tab === "home" || tab === "archive" || tab === "prayer" || tab === "athkar" || tab === "wird") {
+      if (tab === "home" || tab === "memorizer" || tab === "mushaf" || tab === "plan" || tab === "prayer" || tab === "athkar") {
         return tab;
       }
     } catch {}
     return "home";
   });
+  const [memorizerMode, setMemorizerMode] = useState<"memorize" | "recite" | "test">("memorize");
   const isAdmin = useAdminGuard();
 
-  // ── Data (habits, days, logs) via dedicated hook ───────────────────────────
+  // ── Quran Memorization Data & Actions ──────────────────────────────────────
   const {
-    habits, setHabits,
-    daysCompleted, setDaysCompleted,
-    challengeStartDate, setChallengeStartDate,
-    challengeTitle, setChallengeTitle,
-    dailyLogs, setDailyLogs,
-    isDataReady,
-  } = useAppData(userId);
+    memorizedAyahs,
+    reviewSchedule,
+    plan,
+    stats,
+    toggleAyahMemorized,
+    markRangeMemorized,
+    markSurahMemorized,
+    recordReview,
+    setActivePosition,
+    setDailyTarget,
+    setReciterId,
+    updateCustomPlan,
+  } = useQuranMemorization(userId);
 
-  // ── Ayah ───────────────────────────────────────────────────────────────────
-  const [currentAyah, setCurrentAyah] = useState(randomAyah);
-  const handleNextAyah = () => {
-    let next = randomAyah();
-    while (next.ayah === currentAyah.ayah && QURANIC_VERSES.length > 1) next = randomAyah();
-    setCurrentAyah(next);
-  };
+  const handleOpenSurah = useCallback(
+    (surahNumber: number, mode: "memorize" | "recite" | "test" = "memorize") => {
+      setActivePosition(surahNumber, 1);
+      setMemorizerMode(mode);
+      setActiveTab("memorizer");
+    },
+    [setActivePosition]
+  );
 
-  // ── Habit helpers ──────────────────────────────────────────────────────────
-  const [newHabitName, setNewHabitName] = useState("");
-  const completedCount = habits.filter((h) => h.completed).length;
-  const totalCount = habits.length;
-
-  const handleToggleHabit = (id: string) => {
-    setHabits(habits.map((h) => (h.id === id ? { ...h, completed: !h.completed } : h)));
-  };
-
-  const handleAddCustomHabit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newHabitName.trim()) return;
-    setHabits([...habits, { id: Date.now().toString(), name: newHabitName.trim(), completed: false, category: "mindfulness" as const }]);
-    setNewHabitName("");
-  };
-
-  // ── Challenge day index ────────────────────────────────────────────────────
-  const getChallengeDayIndex = () => {
-    const start = new Date(challengeStartDate);
-    start.setHours(0, 0, 0, 0);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-  };
-  const currentDayIndex = getChallengeDayIndex();
-  const displayDayNumber = Math.max(1, Math.min(90, currentDayIndex + 1));
-  const todayPhase      = Math.max(1, Math.min(3, Math.floor(Math.max(0, currentDayIndex) / 30) + 1));
-  const todayLocalIdx   = currentDayIndex >= 0 && currentDayIndex < 90 ? currentDayIndex % 30 : -1;
-
-  const [activePhase, setActivePhase] = useState<number>(() => todayPhase);
-
-  useEffect(() => {
-    if (!isDataReady) return;
-    const elapsed = getChallengeDayIndex();
-    setActivePhase(Math.max(1, Math.min(3, Math.floor(Math.max(0, elapsed) / 30) + 1)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [challengeStartDate, isDataReady]);
-
-  const handleResetChallenge = () => {
-    if (window.confirm("هل أنت متأكد من رغبتك في إعادة بدء التحدي من اليوم وتصفير التقدم؟")) {
-      setChallengeStartDate(new Date().toISOString());
-      setDaysCompleted(Array(90).fill(false));
-    }
-  };
-
-  // Auto-complete today in grid when all habits done (without redundant writes)
-  useEffect(() => {
-    if (!isDataReady) return;
-    if (totalCount > 0 && completedCount === totalCount) {
-      if (currentDayIndex >= 0 && currentDayIndex < 90) {
-        setDaysCompleted((prev) => {
-          if (prev[currentDayIndex]) return prev;
-          const next = [...prev];
-          next[currentDayIndex] = true;
-          return next;
-        });
-      }
-    }
-  }, [completedCount, totalCount, currentDayIndex, isDataReady, setDaysCompleted]);
-
-  // ── Notifications ──────────────────────────────────────────────────────────
-  const { notificationsEnabled, toggleNotifications } = useNotifications(isLoggedIn, completedCount, totalCount);
+  // ── Notifications (including missed-day & custom reminder time) ────────────
+  const { notificationsEnabled, toggleNotifications } = useNotifications(
+    isLoggedIn,
+    plan.todayMemorizedCount,
+    plan.dailyTargetAyahs,
+    plan.lastActiveDate,
+    plan.reminderTime
+  );
 
   // ── Theme ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -153,12 +91,11 @@ export default function App() {
           user.providerData.length > 0 &&
           user.providerData.every((p) => p.providerId === "password");
         if (isPasswordOnly && !user.emailVerified) {
-          // Keep Login mounted in verification-pending mode until email is confirmed
           setIsLoggedIn(false);
           setUserId("guest");
           return;
         }
-        const name = user.displayName || user.email?.split("@")[0] || "مستخدم توازن";
+        const name = user.displayName || user.email?.split("@")[0] || "حافظ توازن";
         setUserName(name);
         setIsLoggedIn(true);
         setUserId(user.uid);
@@ -168,7 +105,6 @@ export default function App() {
         if (storedUid === "guest") {
           setUserId("guest");
         } else {
-          // Signed-in session expired or signed out externally — return cleanly to Login
           setUserId("guest");
           setIsLoggedIn(false);
           setUserName("");
@@ -179,7 +115,7 @@ export default function App() {
     return unsub;
   }, [setIsLoggedIn, setUserName]);
 
-  // ── Log user activity (deduplicated + 3s timeout on geo APIs) ─────────────
+  // ── Log user activity ──────────────────────────────────────────────────────
   const lastLoggedKeyRef = useRef<string>("");
   const logUserActivity = useCallback(async (name: string, method: string) => {
     if (!auth || !db) return;
@@ -247,8 +183,8 @@ export default function App() {
   const handleLogout = async () => {
     const isGuest = userId === "guest";
     const promptMsg = isGuest
-      ? "هل تريد الانتقال لصفحة تسجيل الدخول لحفظ ومزامنة بياناتك على كل أجهزتك؟"
-      : "هل ترغب في تسجيل الخروج من تطبيق توازن؟";
+      ? "هل تريد الانتقال لصفحة تسجيل الدخول لحفظ تقدمك في الحفظ ومزامنته على كل أجهزتك؟"
+      : "هل ترغب في تسجيل الخروج من منصة توازن؟";
     if (!window.confirm(promptMsg)) return;
     lastLoggedKeyRef.current = "";
     try { if (auth?.currentUser) await signOut(auth); } catch {}
@@ -259,68 +195,14 @@ export default function App() {
     if (activeTab === "admin") setActiveTab("home");
   };
 
-  // ── Daily reset (per-user, only after data loads) ──────────────────────────
-  useEffect(() => {
-    if (!isDataReady) return;
-    const today = new Date().toDateString();
-    const resetKey = `tawazon_${userId}_last_reset`;
-    let savedReset = "";
-    try { savedReset = localStorage.getItem(resetKey) || ""; } catch {}
-    if (savedReset !== today) {
-      setHabits((prev) => prev.map((h) => (h.completed ? { ...h, completed: false } : h)));
-      try { localStorage.setItem(resetKey, today); } catch {}
-    }
-  }, [isDataReady, userId, setHabits]);
-
-  // ── Today's note ───────────────────────────────────────────────────────────
-  const [todayNote, setTodayNote]           = useState("");
-  const [isSavedRecently, setIsSavedRecently] = useState(false);
-  const hasInitializedNote = useRef(false);
-
-  useEffect(() => {
-    hasInitializedNote.current = false;
-    setTodayNote("");
-  }, [userId]);
-
-  useEffect(() => {
-    if (!isDataReady || hasInitializedNote.current) return;
-    const todayRaw = new Date().toDateString();
-    const log = dailyLogs.find((l) => l.rawDate === todayRaw);
-    setTodayNote(log?.note || "");
-    hasInitializedNote.current = true;
-  }, [dailyLogs, isDataReady]);
-
-  const handleSaveDay = () => {
-    if (!isLoggedIn) return;
-    const todayRaw = new Date().toDateString();
-    const todayEG  = new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    const completedList = habits.filter((h) => h.completed).map((h) => h.name);
-    setDailyLogs((prev) => {
-      const idx = prev.findIndex((l) => l.rawDate === todayRaw);
-      const newLog: DailyLog = {
-        id: idx >= 0 ? prev[idx].id : Date.now().toString(),
-        dateString: todayEG, rawDate: todayRaw, mood: "calm",
-        note: todayNote, completedHabits: completedList, totalHabits: habits.length,
-      };
-      const updated = [...prev];
-      idx >= 0 ? (updated[idx] = newLog) : updated.push(newLog);
-      return updated;
-    });
-    setIsSavedRecently(true);
-    setTimeout(() => setIsSavedRecently(false), 3000);
-  };
-
-  // ── Challenge title editing ────────────────────────────────────────────────
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-
   // ── Welcome / Onboarding Modal ─────────────────────────────────────────────
   const [showDuaModal, setShowDuaModal] = useState<boolean>(() => {
-    try { return !localStorage.getItem("tawazon_welcome_dua_v2"); } catch { return true; }
+    try { return !localStorage.getItem("tawazon_quran_welcome_v1"); } catch { return true; }
   });
   const [onboardingStep, setOnboardingStep] = useState(1);
   const handleDismissDua = () => {
     setShowDuaModal(false);
-    try { localStorage.setItem("tawazon_welcome_dua_v2", "true"); } catch {}
+    try { localStorage.setItem("tawazon_quran_welcome_v1", "true"); } catch {}
   };
 
   // ── Developer Contact ──────────────────────────────────────────────────────
@@ -340,39 +222,44 @@ export default function App() {
           <div style={{ ...duaModalContentStyle, maxWidth: "460px", padding: "28px 24px" }}>
             {onboardingStep === 1 && (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <span style={{ fontSize: "46px", marginBottom: "12px", animation: "floatLeaf 3s infinite ease-in-out" }} className="leaf-animation">🌿</span>
+                <div style={{ width: "64px", height: "64px", borderRadius: "18px", backgroundColor: "var(--brand-light)", color: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "14px" }}>
+                  <BookOpen size={32} />
+                </div>
                 <h3 style={{ margin: "0 0 12px", color: "var(--brand)", fontSize: "20px", fontWeight: "900", fontFamily: "Thmanyah Serif Display, serif" }}>
-                  مرحباً بك في توازن
+                  مرحباً بك في توازن لتحفيظ القرآن
                 </h3>
                 <p style={{ margin: "0 0 20px", fontSize: "13px", lineHeight: "1.8", color: "var(--text-main)", textAlign: "center" }}>
-                  مساحتك الشخصية للارتقاء الروحي والذاتي. يهدف تطبيق <strong>توازن</strong> إلى مساعدتك في العثور على السكينة اليومية والتوازن من خلال تنظيم عباداتك وبناء عادات تدوم طويلاً.
+                  منصتك التفاعلية لحفظ كتاب الله: استمع وكرّر الآيات بصوت كبار القراء، سمّع بالمايكروفون مع تصحيح فوري كلمة بكلمة، وتابع خطتك اليومية ومراجعاتك المتباعدة بسهولة.
                 </p>
-                <button onClick={() => setOnboardingStep(2)} style={duaModalBtnStyle}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = "scale(1.02)"}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}
+                <button
+                  onClick={() => setOnboardingStep(2)}
+                  style={duaModalBtnStyle}
+                  onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
                 >
-                  الخطوة التالية ➔
+                  الخطوة التالية
                 </button>
               </div>
             )}
 
             {onboardingStep === 2 && (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <span style={{ fontSize: "46px", marginBottom: "12px" }}>🤲</span>
+                <div style={{ width: "64px", height: "64px", borderRadius: "18px", backgroundColor: "var(--gold-light)", color: "var(--gold)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "14px" }}>
+                  <HeartHandshake size={32} />
+                </div>
                 <h3 style={{ margin: "0 0 12px", color: "var(--brand)", fontSize: "19px", fontWeight: "900", fontFamily: "Thmanyah Serif Display, serif" }}>
                   دعاء من القلب
                 </h3>
                 <p style={{ margin: "0 0 20px", fontSize: "13px", lineHeight: "1.8", color: "var(--text-main)", fontWeight: "800", textAlign: "center" }}>
-                  نرجو منك التكرم بالدعاء بالخير والرزق الحلال والبركة والتوفيق لصاحب هذا الموقع وعائلته.
+                  اللهم اجعل القرآن ربيع قلوبنا ونور صدورنا. نرجو منك الدعاء بالخير والبركة والتوفيق لصاحب هذا الموقع وعائلته.
                 </p>
-                <div style={{ fontSize: "11px", color: "var(--text-muted)", marginBottom: "16px", textAlign: "center" }}>
-                  💡 يمكنك التواصل مع المطور وإرسال اقتراحات تعديل الألوان أو الميزات بالضغط على أيقونة الرسالة بالواجهة.
-                </div>
-                <button onClick={handleDismissDua} style={duaModalBtnStyle}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = "scale(1.02)"}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = "scale(1)"}
+                <button
+                  onClick={handleDismissDua}
+                  style={duaModalBtnStyle}
+                  onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
                 >
-                  اللهم آمين، دعنا نبدأ! ✨
+                  اللهم آمين، لنبدأ الحفظ
                 </button>
               </div>
             )}
@@ -386,25 +273,29 @@ export default function App() {
       )}
 
       {/* ── Brand Title ── */}
-      <div style={{ textAlign: "center", marginTop: "36px", marginBottom: "8px" }}>
-        <h1 className="logo-text" style={{ fontSize: "38px", color: "var(--brand)", fontFamily: "Thmanyah Serif Display, serif", fontWeight: "bold", letterSpacing: "-0.5px" }}>
+      <div style={{ textAlign: "center", marginTop: "28px", marginBottom: "6px" }}>
+        <h1 className="logo-text" style={{ fontSize: "36px", color: "var(--brand)", fontFamily: "Thmanyah Serif Display, serif", fontWeight: "bold", letterSpacing: "-0.5px", margin: 0 }}>
           توازن
         </h1>
+        <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--text-muted)", fontWeight: "700" }}>
+          منصة تحفيظ القرآن الكريم والتلاوة والمراجعة
+        </p>
       </div>
 
       {/* ── Navigation ── */}
       <nav className="nav-links">
         {[
-          { id: "home",    label: "الرئيسية" },
-          { id: "prayer",  label: "الصلوات" },
-          { id: "wird",    label: "الورد" },
-          { id: "athkar",  label: "الأذكار" },
-          { id: "archive", label: "سجل الأيام" },
+          { id: "home",      label: "الرئيسية" },
+          { id: "memorizer", label: "التحفيظ والتسميع" },
+          { id: "mushaf",    label: "المصحف" },
+          { id: "plan",      label: "خطة الحفظ" },
+          { id: "prayer",    label: "الصلوات" },
+          { id: "athkar",    label: "الأذكار" },
         ].map(({ id, label }) => (
           <button
             key={id}
             className={`nav-button ${activeTab === id ? "active" : ""}`}
-            onClick={() => setActiveTab(id as typeof activeTab)}
+            onClick={() => setActiveTab(id as ActiveTab)}
           >
             <span>{label}</span>
           </button>
@@ -419,206 +310,120 @@ export default function App() {
         )}
       </nav>
 
-      {/* ── Main ── */}
+      {/* ── Top Utility Bar ── */}
+      <div style={utilityBarContainerStyle}>
+        <div style={cardHeaderBarStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <div
+              style={userAvatarCircleMini}
+              onClick={handleLogout}
+              title={userId === "guest" ? "تسجيل الدخول لحفظ بياناتك" : "تسجيل الخروج"}
+            >
+              {userName?.charAt(0) || "ت"}
+            </div>
+            <div style={{ fontSize: "13px", fontWeight: "800", color: "var(--text-main)" }}>
+              {userId === "guest" ? "وضع الضيف (اضغط لتسجيل الدخول)" : userName}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+            <button onClick={toggleNotifications} style={cardHeaderIconBtnStyle} title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill={notificationsEnabled ? "var(--brand)" : "none"} stroke={notificationsEnabled ? "var(--brand)" : "var(--text-muted)"} strokeWidth="2">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+              </svg>
+            </button>
+            <button onClick={toggleTheme} style={cardHeaderIconBtnStyle} title="تبديل السمة">
+              {theme === "dark" ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5">
+                  <circle cx="12" cy="12" r="4" fill="currentColor" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="currentColor" />
+                </svg>
+              )}
+            </button>
+            <button onClick={() => setShowDeveloperModal(true)} style={cardHeaderIconBtnStyle} title="أرسل رسالة أو اقتراحاً للمطور">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Main Content ── */}
       <main className="main-content">
         {activeTab === "home" && (
-          <div className="card dashboard-shell" style={mainDashboardCardStyle}>
-            {/* Header Bar */}
-            <div style={cardHeaderBarStyle}>
-              <h2 style={{ fontFamily: "Thmanyah Serif Display, serif", color: "var(--brand)", fontSize: "22px", fontWeight: "bold", margin: 0 }}>
-                توازن
-              </h2>
-              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                <div
-                  style={userAvatarCircleMini}
-                  onClick={handleLogout}
-                  title={userId === "guest" ? "تسجيل الدخول لحفظ بياناتك" : "تسجيل الخروج"}
-                >
-                  {userName?.charAt(0) || "ت"}
-                </div>
-                <button onClick={toggleNotifications} style={cardHeaderIconBtnStyle} title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill={notificationsEnabled ? "var(--brand)" : "none"} stroke={notificationsEnabled ? "var(--brand)" : "var(--text-muted)"} strokeWidth="2">
-                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                  </svg>
-                </button>
-                <button onClick={toggleTheme} style={cardHeaderIconBtnStyle} title="تبديل السمة">
-                  {theme === "dark" ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5">
-                      <circle cx="12" cy="12" r="4" fill="currentColor" />
-                      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                    </svg>
-                  ) : (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5">
-                      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="currentColor" />
-                    </svg>
-                  )}
-                </button>
-                <button onClick={() => setShowDeveloperModal(true)} style={cardHeaderIconBtnStyle} title="أرسل رسالة أو اقتراحاً للمطور">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            {/* Dashboard Grid */}
-            <div className="dashboard-grid-inner">
-              {/* Left Column */}
-              <div style={dashboardColumnStyle}>
-                {/* Ayah Card */}
-                <div className="card" style={{
-                  background: "linear-gradient(135deg, #105b3d 0%, #0d462f 100%)",
-                  color: "white", borderRadius: "20px", padding: "24px 20px",
-                  boxShadow: "0 10px 25px rgba(16, 91, 61, 0.25)",
-                  display: "flex", flexDirection: "column", alignItems: "center",
-                  textAlign: "center", position: "relative", overflow: "hidden",
-                }}>
-                  <div style={{ position: "absolute", top: "-30px", right: "-30px", width: "120px", height: "120px", borderRadius: "50%", backgroundColor: "rgba(255,255,255,0.05)", pointerEvents: "none" }} />
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: "12px" }}>
-                    <span style={{ fontSize: "11px", fontWeight: "800", backgroundColor: "rgba(255,255,255,0.15)", padding: "4px 12px", borderRadius: "20px" }}>📖 آية اليوم</span>
-                    <button onClick={handleNextAyah} style={{ background: "rgba(255,255,255,0.18)", border: "none", borderRadius: "12px", padding: "5px 12px", color: "white", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>🔄 آية أخرى</button>
-                  </div>
-                  <p style={{ fontFamily: "Thmanyah Serif Display, serif", fontSize: "18px", fontWeight: "bold", lineHeight: "1.9", margin: "12px 0 14px", color: "#ffffff", textShadow: "0 2px 4px rgba(0,0,0,0.15)" }}>
-                    ﴿ {currentAyah.ayah} ﴾
-                  </p>
-                  <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.8)", fontWeight: "600" }}>{currentAyah.surah}</span>
-                </div>
-
-                {/* Habits */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "8px" }}>
-
-                  <h4 style={checklistTitleStyle}>المهام اليومية</h4>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                    {habits.map((habit) => (
-                      <div key={habit.id} onClick={() => handleToggleHabit(habit.id)}
-                        style={{ ...checklistRowStyle, backgroundColor: habit.completed ? "var(--brand-light)" : "transparent", borderColor: habit.completed ? "rgba(17,91,61,0.15)" : "var(--bg-accent)" }}
-                      >
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1 }}>
-                          <span style={checklistIconStyle}>🌿</span>
-                          <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-main)", textAlign: "right" }}>{habit.name}</span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <button onClick={(e) => { e.stopPropagation(); setHabits(habits.filter((h) => h.id !== habit.id)); }}
-                            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: "4px", display: "flex", alignItems: "center" }}
-                            title="حذف العادة"
-                          >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                            </svg>
-                          </button>
-                          <div style={{ ...checklistCheckboxStyle, backgroundColor: habit.completed ? "var(--brand)" : "transparent", borderColor: habit.completed ? "var(--brand)" : "var(--text-muted)" }}>
-                            {habit.completed && <svg width="10" height="8" viewBox="0 0 10 8" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="1 4 4 7 9 1" /></svg>}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-
-                    <form onSubmit={handleAddCustomHabit} className="add-habit-form">
-                      <input type="text" placeholder="إضافة مهام اليوم..." value={newHabitName} onChange={(e) => setNewHabitName(e.target.value)} className="add-habit-input" />
-                      <button type="submit" className="add-habit-btn">إضافة</button>
-                    </form>
-
-                    {/* Daily Note */}
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "16px", padding: "16px", backgroundColor: "var(--bg-primary)", borderRadius: "12px", border: "1px solid var(--bg-accent)" }}>
-                      <h5 style={{ margin: 0, fontSize: "13px", fontWeight: "bold", color: "var(--text-main)", textAlign: "right" }}>كتابة مذكرة أو رسالة لليوم 📝</h5>
-                      <textarea
-                        value={todayNote}
-                        onChange={(e) => setTodayNote(e.target.value)}
-                        placeholder="اكتب مذكراتك أو امتنانك لليوم هنا..."
-                        rows={3} maxLength={300}
-                        style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid var(--bg-accent)", backgroundColor: "var(--bg-card)", color: "var(--text-main)", fontFamily: "inherit", fontSize: "12.5px", outline: "none", resize: "none", textAlign: "right" }}
-                      />
-                      <button onClick={handleSaveDay}
-                        style={{ backgroundColor: "var(--brand)", color: "white", border: "none", borderRadius: "8px", padding: "10px 16px", fontSize: "13px", fontWeight: "bold", cursor: "pointer", transition: "all 0.2s ease", textAlign: "center" }}
-                      >
-                        {isSavedRecently ? "تم حفظ اليوم بنجاح! 🌿" : "حفظ المذكرات والعادات"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column — 90 Day Challenge */}
-              <div style={dashboardColumnStyle}>
-                <div style={habitTrackerHeaderStyle}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    {isEditingTitle ? (
-                      <input type="text" value={challengeTitle} onChange={(e) => setChallengeTitle(e.target.value)}
-                        onBlur={() => setIsEditingTitle(false)}
-                        onKeyDown={(e) => { if (e.key === "Enter") setIsEditingTitle(false); }}
-                        autoFocus
-                        style={{ fontSize: "13px", fontWeight: "bold", border: "1px solid var(--gold)", borderRadius: "8px", padding: "4px 8px", backgroundColor: "var(--bg-primary)", color: "var(--text-main)", outline: "none" }}
-                      />
-                    ) : (
-                      <span onClick={() => setIsEditingTitle(true)} style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }} title="اضغط لتعديل عنوان التحدي">
-                        <h3 style={{ ...columnTitleStyle, borderBottom: "1px dashed var(--gold)", paddingBottom: "2px" }}>{challengeTitle}</h3>
-                        <span style={{ fontSize: "12px" }}>✏️</span>
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                    <button onClick={() => setActivePhase(p => Math.max(1, p - 1))} disabled={activePhase === 1}
-                      style={{ background: "none", border: "none", color: activePhase === 1 ? "var(--text-muted)" : "var(--gold)", cursor: activePhase === 1 ? "not-allowed" : "pointer", fontSize: "14px", fontWeight: "bold" }}>{"<"}</button>
-                    <span style={{ ...monthTitleStyle, color: "var(--gold)" }}>
-                      المرحلة {activePhase} (اليوم {displayDayNumber} من 90)
-                    </span>
-                    <button onClick={() => setActivePhase(p => Math.min(3, p + 1))} disabled={activePhase === 3}
-                      style={{ background: "none", border: "none", color: activePhase === 3 ? "var(--text-muted)" : "var(--gold)", cursor: activePhase === 3 ? "not-allowed" : "pointer", fontSize: "14px", fontWeight: "bold" }}>{">"}</button>
-                    <button onClick={handleResetChallenge} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "12px", padding: "2px 4px", color: "var(--text-muted)" }} title="إعادة بدء التحدي">🔄</button>
-                  </div>
-                </div>
-
-                <div className="calendar-grid">
-                  {Array.from({ length: 30 }).map((_, idx) => {
-                    const globalIdx  = (activePhase - 1) * 30 + idx;
-                    const isDone     = daysCompleted[globalIdx];
-                    const isToday    = activePhase === todayPhase && idx === todayLocalIdx;
-                    return (
-                      <div key={idx}
-                        onClick={() => setDaysCompleted(prev => { const next = [...prev]; next[globalIdx] = !next[globalIdx]; return next; })}
-                        style={{ ...calendarDayCircleStyle, fontSize: "13px", backgroundColor: isDone ? "var(--brand)" : "transparent", borderColor: isDone ? "var(--brand)" : isToday ? "var(--gold)" : "var(--bg-accent)", color: isDone ? "white" : "var(--text-muted)", fontWeight: isToday ? "bold" : "normal", boxShadow: isToday ? "0 0 10px rgba(194,144,40,0.25)" : "none" }}
-                        title={`اليوم ${globalIdx + 1}`}
-                      >
-                        {idx + 1}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "bold" }}>
-                    معدل الالتزام: {Math.round((daysCompleted.filter(Boolean).length / 90) * 100)}%
-                  </span>
-                  <button onClick={() => { if (window.confirm("هل ترغب في تصفير تقدم التحدي بالكامل؟")) setDaysCompleted(Array(90).fill(false)); }} style={cardFooterBtnStyle}>
-                    إعادة تعيين التقويم 🔄
-                  </button>
-                </div>
-              </div>
-            </div>
+          <div style={focusedContainerStyle}>
+            <MemorizationDashboard
+              userName={userName}
+              plan={plan}
+              memorizedAyahs={memorizedAyahs}
+              stats={stats}
+              onOpenSurah={handleOpenSurah}
+              onRecordReview={recordReview}
+              onOpenPlan={() => setActiveTab("plan")}
+            />
           </div>
         )}
 
-        {activeTab === "archive" && (
-          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل سجل الأيام...</div></div>}>
-            <div style={focusedContainerStyle}><HistoryArchive logs={dailyLogs} /></div>
+        {activeTab === "memorizer" && (
+          <div style={focusedContainerStyle}>
+            <QuranMemorizer
+              surahNumber={plan.activeSurah}
+              initialMode={memorizerMode}
+              reciterId={plan.reciterId}
+              memorizedAyahs={memorizedAyahs[plan.activeSurah] || []}
+              onSelectSurah={(num) => setActivePosition(num, 1)}
+              onChangeReciter={setReciterId}
+              onToggleAyah={toggleAyahMemorized}
+              onMarkRange={markRangeMemorized}
+              onMarkSurah={markSurahMemorized}
+              onRecordReview={recordReview}
+            />
+          </div>
+        )}
+
+        {activeTab === "mushaf" && (
+          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل المصحف...</div></div>}>
+            <div style={focusedContainerStyle}>
+              <MushafReader onOpenSurahToMemorize={(num) => handleOpenSurah(num, "memorize")} />
+            </div>
           </Suspense>
         )}
+
+        {activeTab === "plan" && (
+          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل خطة الحفظ...</div></div>}>
+            <div style={focusedContainerStyle}>
+              <MemorizationPlan
+                plan={plan}
+                memorizedAyahs={memorizedAyahs}
+                reviewSchedule={reviewSchedule}
+                totalMemorizedAyahs={stats.totalMemorizedAyahs}
+                onSetDailyTarget={setDailyTarget}
+                onChangeReciter={setReciterId}
+                onUpdateCustomPlan={updateCustomPlan}
+                onOpenSurah={handleOpenSurah}
+                onMarkSurah={markSurahMemorized}
+              />
+            </div>
+          </Suspense>
+        )}
+
         {activeTab === "prayer" && (
-          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل مواقيت الصلاة...</div></div>}>
+          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري التحميل...</div></div>}>
             <div style={focusedContainerStyle}><PrayerTimes /></div>
           </Suspense>
         )}
+
         {activeTab === "athkar" && (
-          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل الأذكار...</div></div>}>
+          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري التحميل...</div></div>}>
             <div style={focusedContainerStyle}><Athkar /></div>
           </Suspense>
         )}
-        {activeTab === "wird" && (
-          <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل الورد اليومي...</div></div>}>
-            <div style={focusedContainerStyle}><DailyWird /></div>
-          </Suspense>
-        )}
+
         {activeTab === "admin" && isAdmin && (
           <Suspense fallback={<div style={focusedContainerStyle}><div className="card">جاري تحميل لوحة الإدارة...</div></div>}>
             <div style={focusedContainerStyle}><AdminPanel /></div>
@@ -629,7 +434,7 @@ export default function App() {
       {/* ── Footer ── */}
       <footer className="footer">
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
-          <h4 style={{ ...footerBrandName, margin: 0 }}>منصة توازن</h4>
+          <h4 style={{ ...footerBrandName, margin: 0 }}>منصة توازن لتحفيظ القرآن الكريم</h4>
           <div style={{ display: "flex", gap: "14px", justifyContent: "center" }}>
             <a href="https://wa.me/201092610252" target="_blank" rel="noopener noreferrer" style={footerContactIconStyle} title="واتساب">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -644,23 +449,36 @@ export default function App() {
             </a>
           </div>
         </div>
-        <p style={{ ...footerCredit, marginTop: "8px", fontWeight: "bold", color: "var(--brand)" }}>تم التطوير بواسطة باسم محمود 🌿</p>
+        <p style={{ ...footerCredit, marginTop: "8px", fontWeight: "bold", color: "var(--brand)" }}>تم التطوير بواسطة باسم محمود</p>
         <p style={footerCredit}>جميع الحقوق محفوظة لـ توازن © {new Date().getFullYear()}</p>
       </footer>
+
+      {/* ── Smart Quran Assistant (100% Free) ── */}
+      <SmartQuranAssistant
+        activeSurah={plan.activeSurah}
+        memorizedAyahs={memorizedAyahs}
+        totalMemorizedAyahs={stats.totalMemorizedAyahs}
+        dueReviewsCount={stats.dueReviews.length}
+        onOpenSurah={handleOpenSurah}
+        onSetDailyTarget={setDailyTarget}
+      />
 
       {/* ── Developer Modal ── */}
       {showDeveloperModal && (
         <div style={modalOverlayStyle} onClick={() => setShowDeveloperModal(false)}>
           <div style={{ ...duaModalContentStyle, maxWidth: "480px" }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: "16px" }}>
-              <h3 style={{ margin: 0, fontFamily: "Thmanyah Serif Display, serif", color: "var(--brand)" }}>تواصل مع المطور 🌿</h3>
-              <button onClick={() => setShowDeveloperModal(false)} style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "20px", cursor: "pointer" }}>✕</button>
+              <h3 style={{ margin: 0, fontFamily: "Thmanyah Serif Display, serif", color: "var(--brand)" }}>تواصل مع المطور</h3>
+              <button onClick={() => setShowDeveloperModal(false)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "flex", alignItems: "center" }}>
+                <X size={20} />
+              </button>
             </div>
 
             {devContact.sentSuccess ? (
-              <div style={{ padding: "30px 10px", color: "var(--brand)", fontWeight: "bold" }}>
-                <p style={{ fontSize: "16px", marginBottom: "8px" }}>تم إرسال اقتراحك بنجاح! 🎉</p>
-                <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>شكراً لك على مساعدتنا في تحسين توازن.</p>
+              <div style={{ padding: "30px 10px", color: "var(--brand)", fontWeight: "bold", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+                <CheckCircle2 size={32} />
+                <p style={{ fontSize: "16px", margin: 0 }}>تم إرسال اقتراحك بنجاح</p>
+                <p style={{ fontSize: "13px", color: "var(--text-muted)", margin: 0 }}>شكراً لك على مساعدتنا في تحسين توازن.</p>
               </div>
             ) : (
               <form onSubmit={devContact.submit} style={{ width: "100%", display: "flex", flexDirection: "column", gap: "14px", textAlign: "right" }}>
@@ -696,11 +514,17 @@ export default function App() {
                 </button>
                 <div style={{ display: "flex", gap: "10px", marginTop: "4px" }}>
                   <button type="button" onClick={devContact.sendWhatsApp}
-                    style={{ flex: 1, padding: "10px", borderRadius: "10px", backgroundColor: "#25D366", color: "#ffffff", border: "none", fontWeight: "bold", fontSize: "12px", cursor: "pointer" }}
-                  >💬 إرسال عبر واتساب</button>
+                    style={{ flex: 1, padding: "10px", borderRadius: "10px", backgroundColor: "#25D366", color: "#ffffff", border: "none", fontWeight: "bold", fontSize: "12px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+                  >
+                    <MessageSquare size={14} />
+                    <span>إرسال عبر واتساب</span>
+                  </button>
                   <button type="button" onClick={devContact.sendEmail}
-                    style={{ flex: 1, padding: "10px", borderRadius: "10px", backgroundColor: "#ea4335", color: "#ffffff", border: "none", fontWeight: "bold", fontSize: "12px", cursor: "pointer" }}
-                  >✉️ إرسال عبر الإيميل</button>
+                    style={{ flex: 1, padding: "10px", borderRadius: "10px", backgroundColor: "#ea4335", color: "#ffffff", border: "none", fontWeight: "bold", fontSize: "12px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+                  >
+                    <Mail size={14} />
+                    <span>إرسال عبر الإيميل</span>
+                  </button>
                 </div>
               </form>
             )}
@@ -712,80 +536,111 @@ export default function App() {
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const mainDashboardCardStyle: React.CSSProperties = {
-  backgroundColor: "var(--bg-card)", borderRadius: "24px", padding: "24px",
-  border: "1px solid color-mix(in srgb, var(--bg-accent) 72%, transparent)",
-  boxShadow: "0 12px 32px rgba(17,91,61,0.07)",
-  width: "100%", maxWidth: "1000px", margin: "0 auto",
-  display: "flex", flexDirection: "column", gap: "18px",
+const utilityBarContainerStyle: React.CSSProperties = {
+  width: "100%",
+  maxWidth: "1000px",
+  margin: "0 auto 14px",
+  padding: "0 16px",
 };
+
 const cardHeaderBarStyle: React.CSSProperties = {
-  display: "flex", justifyContent: "space-between", alignItems: "center",
-  borderBottom: "1px solid color-mix(in srgb, var(--bg-accent) 70%, transparent)",
-  paddingBottom: "14px",
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  backgroundColor: "var(--bg-card)",
+  borderRadius: "18px",
+  padding: "10px 16px",
+  border: "1px solid var(--bg-accent)",
+  boxShadow: "var(--shadow-card)",
 };
+
 const userAvatarCircleMini: React.CSSProperties = {
-  width: "36px", height: "36px", borderRadius: "50%",
-  backgroundColor: "var(--brand)", color: "white",
-  fontWeight: "800", fontSize: "14px",
-  display: "flex", alignItems: "center", justifyContent: "center",
-  cursor: "pointer", boxShadow: "0 4px 10px rgba(17,91,61,0.15)",
+  width: "36px",
+  height: "36px",
+  borderRadius: "50%",
+  backgroundColor: "var(--brand)",
+  color: "white",
+  fontWeight: "800",
+  fontSize: "14px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: "pointer",
+  boxShadow: "0 4px 10px rgba(17,91,61,0.15)",
 };
+
 const cardHeaderIconBtnStyle: React.CSSProperties = {
-  background: "transparent", border: "1px solid var(--bg-accent)",
-  borderRadius: "50%", width: "36px", height: "36px",
-  display: "flex", alignItems: "center", justifyContent: "center",
-  cursor: "pointer", color: "var(--text-muted)", transition: "all 0.2s ease", outline: "none",
+  background: "transparent",
+  border: "1px solid var(--bg-accent)",
+  borderRadius: "50%",
+  width: "36px",
+  height: "36px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: "pointer",
+  color: "var(--text-muted)",
+  transition: "all 0.2s ease",
+  outline: "none",
 };
-const dashboardColumnStyle: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "20px" };
-const habitTrackerHeaderStyle: React.CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center" };
-const columnTitleStyle: React.CSSProperties = { fontSize: "17px", fontWeight: "900", color: "var(--text-main)", margin: 0 };
-const monthTitleStyle: React.CSSProperties = { fontSize: "13px", fontWeight: "800", color: "var(--text-main)" };
-const calendarDayCircleStyle: React.CSSProperties = {
-  aspectRatio: "1/1", borderRadius: "50%", border: "1.5px solid",
-  display: "flex", alignItems: "center", justifyContent: "center",
-  fontSize: "13px", cursor: "pointer", transition: "all 0.2s ease", userSelect: "none",
-};
-const cardFooterBtnStyle: React.CSSProperties = {
-  background: "var(--brand-light)", border: "1px solid rgba(17,91,61,0.1)",
-  color: "var(--brand)", fontSize: "11px", fontWeight: "800",
-  padding: "6px 16px", borderRadius: "30px", cursor: "pointer",
-};
-const checklistTitleStyle: React.CSSProperties = { fontSize: "14px", fontWeight: "800", color: "var(--text-main)", margin: 0 };
-const checklistRowStyle: React.CSSProperties = {
-  display: "flex", justifyContent: "space-between", alignItems: "center",
-  padding: "12px 16px", borderRadius: "14px", border: "1.5px solid",
-  cursor: "pointer", transition: "all 0.2s ease",
-};
-const checklistIconStyle: React.CSSProperties = { fontSize: "16px" };
-const checklistCheckboxStyle: React.CSSProperties = {
-  width: "20px", height: "20px", borderRadius: "6px", border: "2px solid",
-  display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s ease",
-};
+
 const focusedContainerStyle: React.CSSProperties = { width: "100%", maxWidth: "1000px", margin: "0 auto" };
 const footerBrandName: React.CSSProperties = { margin: "0 0 4px", fontSize: "15px", fontWeight: "800", color: "var(--text-main)" };
 const footerContactIconStyle: React.CSSProperties = {
-  width: "36px", height: "36px", borderRadius: "50%",
-  border: "1.5px solid var(--bg-accent)", backgroundColor: "var(--bg-card)",
-  color: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center",
-  cursor: "pointer", transition: "all 0.2s ease", outline: "none",
+  width: "36px",
+  height: "36px",
+  borderRadius: "50%",
+  border: "1.5px solid var(--bg-accent)",
+  backgroundColor: "var(--bg-card)",
+  color: "var(--brand)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: "pointer",
+  transition: "all 0.2s ease",
+  outline: "none",
 };
 const footerCredit: React.CSSProperties = { margin: 0, fontSize: "11px", color: "var(--text-muted)", opacity: 0.7 };
 const modalOverlayStyle: React.CSSProperties = {
-  position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-  backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)",
-  display: "flex", alignItems: "center", justifyContent: "center",
-  zIndex: 10000, padding: "20px",
+  position: "fixed",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  backgroundColor: "rgba(0,0,0,0.6)",
+  backdropFilter: "blur(8px)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  zIndex: 10000,
+  padding: "20px",
 };
 const duaModalContentStyle: React.CSSProperties = {
-  backgroundColor: "var(--bg-card)", borderRadius: "24px", padding: "32px 24px",
-  maxWidth: "380px", width: "100%", maxHeight: "90vh", overflowY: "auto",
-  boxShadow: "0 20px 40px rgba(0,0,0,0.18)", border: "1.5px solid var(--bg-accent)",
-  display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center",
+  backgroundColor: "var(--bg-card)",
+  borderRadius: "24px",
+  padding: "32px 24px",
+  maxWidth: "380px",
+  width: "100%",
+  maxHeight: "90vh",
+  overflowY: "auto",
+  boxShadow: "0 20px 40px rgba(0,0,0,0.18)",
+  border: "1.5px solid var(--bg-accent)",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  textAlign: "center",
 };
 const duaModalBtnStyle: React.CSSProperties = {
-  width: "100%", padding: "12px", borderRadius: "14px",
-  backgroundColor: "var(--brand)", color: "white", border: "none",
-  fontWeight: "900", fontSize: "14px", cursor: "pointer",
-  boxShadow: "0 4px 12px rgba(17,91,61,0.2)", transition: "all 0.2s ease", outline: "none",
+  width: "100%",
+  padding: "12px",
+  borderRadius: "14px",
+  backgroundColor: "var(--brand)",
+  color: "white",
+  border: "none",
+  fontWeight: "900",
+  fontSize: "14px",
+  cursor: "pointer",
+  boxShadow: "0 4px 12px rgba(17,91,61,0.2)",
+  transition: "all 0.2s ease",
+  outline: "none",
 };
