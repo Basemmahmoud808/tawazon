@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
-import { BookOpen, HeartHandshake, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield } from "lucide-react";
+import { BookOpen, HeartHandshake, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield, LogIn, LogOut, Bell, Sun, Moon, User } from "lucide-react";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useAdminGuard } from "./hooks/useAdminGuard";
 import { useQuranMemorization } from "./hooks/useQuranMemorization";
@@ -312,44 +312,102 @@ export default function App() {
         )}
       </nav>
 
-      {/* ── Top Utility Bar ── */}
+      {/* ── Top Professional Account & Utility Bar ── */}
       <div style={utilityBarContainerStyle}>
         <div style={cardHeaderBarStyle}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div
-              style={userAvatarCircleMini}
+          {userId === "guest" ? (
+            <button
               onClick={handleLogout}
-              title={userId === "guest" ? "تسجيل الدخول لحفظ بياناتك" : "تسجيل الخروج"}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "8px 16px",
+                borderRadius: "999px",
+                border: "none",
+                backgroundColor: "var(--brand)",
+                color: "#FFFFFF",
+                fontSize: "13px",
+                fontWeight: "700",
+                cursor: "pointer",
+                boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
+                whiteSpace: "nowrap",
+              }}
+              title="سجّل دخولك لحفظ تقدمك ومزامنته عبر أجهزتك"
             >
-              {userName?.charAt(0) || "ت"}
+              <LogIn size={15} />
+              <span>تسجيل الدخول</span>
+            </button>
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+              <div style={userAvatarCircleMini}>
+                {userName?.trim() ? userName.trim().charAt(0) : <User size={16} />}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                <span style={{ fontSize: "13px", fontWeight: "800", color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {userName || "حافظ توازن"}
+                </span>
+                <span style={{ fontSize: "11px", color: "var(--brand)", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
+                  <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "#22C55E", display: "inline-block" }} />
+                  <span>حساب متزامن</span>
+                </span>
+              </div>
+              <button
+                onClick={handleLogout}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  padding: "6px 10px",
+                  borderRadius: "10px",
+                  border: "1px solid var(--bg-accent)",
+                  backgroundColor: "var(--bg-primary)",
+                  color: "var(--text-muted)",
+                  fontSize: "11px",
+                  fontWeight: "700",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+                title="تسجيل الخروج"
+              >
+                <LogOut size={13} />
+                <span>خروج</span>
+              </button>
             </div>
-            <div style={{ fontSize: "13px", fontWeight: "800", color: "var(--text-main)" }}>
-              {userId === "guest" ? "وضع الضيف (اضغط لتسجيل الدخول)" : userName}
-            </div>
-          </div>
+          )}
 
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-            <button onClick={toggleNotifications} style={cardHeaderIconBtnStyle} title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill={notificationsEnabled ? "var(--brand)" : "none"} stroke={notificationsEnabled ? "var(--brand)" : "var(--text-muted)"} strokeWidth="2">
-                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-              </svg>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0 }}>
+            <button
+              onClick={toggleNotifications}
+              style={{
+                ...cardHeaderIconBtnStyle,
+                borderColor: notificationsEnabled ? "var(--brand)" : "var(--bg-accent)",
+                backgroundColor: notificationsEnabled ? "var(--brand-light)" : "var(--bg-primary)",
+                color: notificationsEnabled ? "var(--brand)" : "var(--text-muted)",
+              }}
+              title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}
+            >
+              <Bell size={16} />
             </button>
-            <button onClick={toggleTheme} style={cardHeaderIconBtnStyle} title="تبديل السمة">
-              {theme === "dark" ? (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5">
-                  <circle cx="12" cy="12" r="4" fill="currentColor" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                </svg>
-              ) : (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5">
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="currentColor" />
-                </svg>
-              )}
+            <button
+              onClick={toggleTheme}
+              style={{
+                ...cardHeaderIconBtnStyle,
+                backgroundColor: "var(--bg-primary)",
+              }}
+              title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-            <button onClick={() => setShowDeveloperModal(true)} style={cardHeaderIconBtnStyle} title="أرسل رسالة أو اقتراحاً للمطور">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
+            <button
+              onClick={() => setShowDeveloperModal(true)}
+              style={{
+                ...cardHeaderIconBtnStyle,
+                backgroundColor: "var(--bg-primary)",
+              }}
+              title="تواصل مع المطور"
+            >
+              <MessageSquare size={16} />
             </button>
           </div>
         </div>
