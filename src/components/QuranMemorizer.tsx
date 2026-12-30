@@ -126,7 +126,8 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
 
   // Audio playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const ayahRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const ayahRefs = useRef<Record<number, HTMLElement | null>>({});
+  const [selectedAyahForActions, setSelectedAyahForActions] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [activeAyahNum, setActiveAyahNum] = useState<number | null>(null);
   const [ayahRepeatDone, setAyahRepeatDone] = useState(0);
@@ -1559,163 +1560,219 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             )}
           </div>
 
-          {surahNumber !== 1 && surahNumber !== 9 && (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "14px",
-                borderRadius: "16px",
-                backgroundColor: "var(--bg-card)",
-                border: "1px solid var(--bg-accent)",
-                fontFamily: "Thmanyah Serif Display, serif",
-                fontSize: "22px",
-                color: "var(--brand)",
-                fontWeight: "bold",
-              }}
-            >
-              بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-            </div>
-          )}
-
-          {ayahs.map((ayah) => {
-            const isMemorized = memorizedSet.has(ayah.numberInSurah);
-            const isActive = activeAyahNum === ayah.numberInSurah;
-            const inSelectedRange =
-              ayah.numberInSurah >= Math.min(rangeStart, rangeEnd) &&
-              ayah.numberInSurah <= Math.max(rangeStart, rangeEnd);
-
-            return (
+          {/* Continuous Inline Mushaf Sheet */}
+          <div
+            className="card"
+            style={{
+              padding: "24px 22px",
+              borderRadius: "22px",
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--bg-accent)",
+              boxShadow: "var(--shadow-card)",
+            }}
+          >
+            {surahNumber !== 1 && surahNumber !== 9 && (
               <div
-                key={ayah.numberInSurah}
-                ref={(el) => {
-                  ayahRefs.current[ayah.numberInSurah] = el;
-                }}
                 style={{
-                  padding: "18px 20px",
-                  borderRadius: "18px",
-                  backgroundColor: isActive
-                    ? "var(--brand-light)"
-                    : isMemorized
-                    ? "var(--brand-xlight)"
-                    : "var(--bg-card)",
-                  border: isActive
-                    ? "2px solid var(--brand)"
-                    : inSelectedRange
-                    ? "1px solid var(--gold-mid)"
-                    : "1px solid var(--bg-accent)",
-                  boxShadow: "var(--shadow-card)",
-                  transition: "var(--transition)",
+                  textAlign: "center",
+                  fontFamily: "Thmanyah Serif Display, serif",
+                  fontSize: "23px",
+                  color: "var(--brand)",
+                  fontWeight: "bold",
+                  marginBottom: "18px",
+                  paddingBottom: "12px",
+                  borderBottom: "1px solid var(--bg-accent)",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", marginBottom: "10px", flexWrap: "wrap" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        minWidth: "32px",
-                        height: "32px",
-                        padding: "0 8px",
-                        borderRadius: "10px",
-                        backgroundColor: isActive ? "var(--brand)" : "var(--bg-accent)",
-                        color: isActive ? "#fff" : "var(--text-main)",
-                        fontSize: "13px",
-                        fontWeight: "800",
-                      }}
-                    >
-                      {toArabicDigits(ayah.numberInSurah)}
-                    </span>
+                بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+              </div>
+            )}
 
+            {/* Compact Quick Bar for Currently Active or Selected Ayah */}
+            {(() => {
+              const targetNum = activeAyahNum ?? selectedAyahForActions;
+              const isTargetMemorized = memorizedSet.has(targetNum);
+              const isTargetPlaying = activeAyahNum === targetNum && isPlaying;
+              return (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "10px 14px",
+                    borderRadius: "14px",
+                    backgroundColor: "var(--bg-primary)",
+                    border: "1px solid var(--bg-accent)",
+                    marginBottom: "18px",
+                  }}
+                >
+                  <span style={{ fontSize: "13px", fontWeight: "800", color: "var(--brand)" }}>
+                    الآية {toArabicDigits(targetNum)} (اضغط على أي آية للتشغيل، أو رقم الآية لتحديد الحفظ)
+                  </span>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                     <button
                       type="button"
                       onClick={() => {
-                        if (isActive && isPlaying) {
-                          handleStopAudio();
-                        } else {
+                        if (isTargetPlaying) handleStopAudio();
+                        else {
                           setAyahRepeatDone(0);
-                          playAyah(ayah.numberInSurah);
+                          playAyah(targetNum);
                         }
                       }}
                       style={secondaryPillBtnStyle}
                     >
-                      {isActive && isPlaying ? <Square size={14} /> : <Volume2 size={14} color="var(--brand)" />}
-                      <span>{isActive && isPlaying ? "إيقاف" : "استماع"}</span>
+                      {isTargetPlaying ? <Square size={13} /> : <Volume2 size={13} color="var(--brand)" />}
+                      <span>{isTargetPlaying ? "إيقاف" : "استماع"}</span>
                     </button>
-
                     <button
                       type="button"
                       onClick={() => {
-                        setRangeStart(ayah.numberInSurah);
+                        setRangeStart(targetNum);
                         setRangeEnd(surahMeta.ayahCount);
+                        setRangeStartStr(String(targetNum));
+                        setRangeEndStr(String(surahMeta.ayahCount));
                         setReciteScope("range");
                         resetReciteSession();
                         setMode("recite");
                       }}
                       style={secondaryPillBtnStyle}
                     >
-                      <Mic size={14} color="var(--gold)" />
-                      <span>سمّع هذه الآية</span>
+                      <Mic size={13} color="var(--gold)" />
+                      <span>سمّع من هنا</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleAyah(surahNumber, targetNum)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        padding: "6px 12px",
+                        borderRadius: "10px",
+                        border: isTargetMemorized ? "none" : "1px solid var(--bg-accent)",
+                        backgroundColor: isTargetMemorized ? "var(--brand)" : "var(--bg-card)",
+                        color: isTargetMemorized ? "#fff" : "var(--text-muted)",
+                        fontSize: "12px",
+                        fontWeight: "700",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Check size={13} />
+                      <span>{isTargetMemorized ? "محفوظة" : "تحديد كمحفوظة"}</span>
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleAyah(surahNumber, ayah.numberInSurah)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      padding: "6px 12px",
-                      borderRadius: "10px",
-                      border: isMemorized ? "none" : "1px solid var(--bg-accent)",
-                      backgroundColor: isMemorized ? "var(--brand)" : "var(--bg-primary)",
-                      color: isMemorized ? "#fff" : "var(--text-muted)",
-                      fontSize: "12px",
-                      fontWeight: "700",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <Check size={14} />
-                    <span>{isMemorized ? "محفوظة" : "تحديد كمحفوظة"}</span>
-                  </button>
                 </div>
+              );
+            })()}
 
-                <p
-                  style={{
-                    fontFamily: "Thmanyah Serif Display, serif",
-                    fontSize: "23px",
-                    lineHeight: "2.1",
-                    color: "var(--text-main)",
-                    margin: "4px 0",
-                    textAlign: "right",
-                  }}
-                >
-                  {ayah.text}{" "}
-                  <span style={{ color: "var(--gold)", fontSize: "18px" }}>
-                    ﴿{toArabicDigits(ayah.numberInSurah)}﴾
-                  </span>
-                </p>
+            {/* Inline Side-by-Side Verses */}
+            <div
+              style={{
+                fontFamily: "Thmanyah Serif Display, serif",
+                fontSize: "24px",
+                lineHeight: "2.35",
+                color: "var(--text-main)",
+                textAlign: "justify",
+                direction: "rtl",
+              }}
+            >
+              {ayahs.map((ayah) => {
+                const isMemorized = memorizedSet.has(ayah.numberInSurah);
+                const isActive = activeAyahNum === ayah.numberInSurah;
+                const inSelectedRange =
+                  ayah.numberInSurah >= Math.min(rangeStart, rangeEnd) &&
+                  ayah.numberInSurah <= Math.max(rangeStart, rangeEnd);
 
-                {showTafsir && ayah.tafsir && (
-                  <div
+                return (
+                  <span
+                    key={ayah.numberInSurah}
+                    ref={(el) => {
+                      ayahRefs.current[ayah.numberInSurah] = el;
+                    }}
+                    onClick={() => {
+                      setSelectedAyahForActions(ayah.numberInSurah);
+                      if (isActive && isPlaying) {
+                        handleStopAudio();
+                      } else {
+                        setAyahRepeatDone(0);
+                        playAyah(ayah.numberInSurah);
+                      }
+                    }}
                     style={{
-                      marginTop: "10px",
+                      backgroundColor: isActive
+                        ? "rgba(34, 197, 94, 0.24)"
+                        : isMemorized
+                        ? "var(--brand-xlight)"
+                        : "transparent",
+                      color: isActive ? "var(--brand)" : "var(--text-main)",
+                      borderBottom: isActive
+                        ? "2px solid var(--brand)"
+                        : inSelectedRange
+                        ? "1px dashed var(--gold-mid)"
+                        : "none",
+                      borderRadius: "8px",
+                      padding: "2px 4px",
+                      cursor: "pointer",
+                      transition: "background-color 0.2s ease",
+                    }}
+                    title="اضغط للاستماع للآية"
+                  >
+                    {ayah.text}{" "}
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedAyahForActions(ayah.numberInSurah);
+                        onToggleAyah(surahNumber, ayah.numberInSurah);
+                      }}
+                      style={{
+                        color: isMemorized ? "#16A34A" : "var(--gold)",
+                        fontSize: "19px",
+                        fontWeight: isMemorized ? "800" : "normal",
+                        cursor: "pointer",
+                      }}
+                      title={isMemorized ? "محفوظة — اضغط للإلغاء" : "اضغط لتحديد الآية كمحفوظة"}
+                    >
+                      ﴿{toArabicDigits(ayah.numberInSurah)}﴾
+                    </span>{" "}
+                  </span>
+                );
+              })}
+            </div>
+
+            {showTafsir && (
+              <div
+                style={{
+                  marginTop: "20px",
+                  paddingTop: "16px",
+                  borderTop: "1px solid var(--bg-accent)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
+                <h4 style={{ margin: 0, color: "var(--gold)", fontSize: "15px", fontWeight: "800" }}>
+                  التفسير الميسر لآيات السورة:
+                </h4>
+                {ayahs.map((ayah) => (
+                  <div
+                    key={`taf_${ayah.numberInSurah}`}
+                    style={{
                       padding: "10px 14px",
                       borderRadius: "12px",
-                      backgroundColor: "var(--gold-light)",
-                      color: "var(--text-main)",
+                      backgroundColor: activeAyahNum === ayah.numberInSurah ? "var(--brand-light)" : "var(--bg-primary)",
                       fontSize: "13px",
-                      lineHeight: "1.7",
+                      lineHeight: "1.8",
                     }}
                   >
-                    <strong style={{ color: "var(--gold)" }}>التفسير الميسر: </strong>
-                    {ayah.tafsir}
+                    <strong style={{ color: "var(--brand)" }}>آية {ayah.numberInSurah}: </strong>
+                    <span>{ayah.tafsir}</span>
                   </div>
-                )}
+                ))}
               </div>
-            );
-          })}
+            )}
+          </div>
         </div>
       )}
     </div>
