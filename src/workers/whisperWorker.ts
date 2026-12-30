@@ -8,7 +8,9 @@ async function getTranscriber(onProgress: (pct: number) => void) {
       const cdnUrl = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0";
       const mod: any = await import(/* @vite-ignore */ cdnUrl);
       mod.env.allowLocalModels = false;
-      return mod.pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(self.navigator?.userAgent || "");
+      const modelName = isMobile ? "onnx-community/whisper-tiny" : "onnx-community/whisper-base";
+      return mod.pipeline("automatic-speech-recognition", modelName, {
         dtype: "q8",
         progress_callback: (info: any) => {
           if (info?.status === "progress" && typeof info.progress === "number") {

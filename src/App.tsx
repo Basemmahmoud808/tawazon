@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
-import { BookOpen, HeartHandshake, X, MessageSquare, Mail, CheckCircle2 } from "lucide-react";
+import { BookOpen, HeartHandshake, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield } from "lucide-react";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useAdminGuard } from "./hooks/useAdminGuard";
 import { useQuranMemorization } from "./hooks/useQuranMemorization";
@@ -285,18 +285,19 @@ export default function App() {
       {/* ── Navigation ── */}
       <nav className="nav-links">
         {[
-          { id: "home",      label: "الرئيسية" },
-          { id: "memorizer", label: "التحفيظ والتسميع" },
-          { id: "mushaf",    label: "المصحف" },
-          { id: "plan",      label: "خطة الحفظ" },
-          { id: "prayer",    label: "الصلوات" },
-          { id: "athkar",    label: "الأذكار" },
-        ].map(({ id, label }) => (
+          { id: "home",      label: "الرئيسية", Icon: Home },
+          { id: "memorizer", label: "التحفيظ",  Icon: Mic },
+          { id: "mushaf",    label: "المصحف",   Icon: BookOpen },
+          { id: "plan",      label: "الخطة",    Icon: Calendar },
+          { id: "prayer",    label: "الصلوات",  Icon: Clock },
+          { id: "athkar",    label: "الأذكار",  Icon: Sparkles },
+        ].map(({ id, label, Icon }) => (
           <button
             key={id}
             className={`nav-button ${activeTab === id ? "active" : ""}`}
             onClick={() => setActiveTab(id as ActiveTab)}
           >
+            <Icon size={17} />
             <span>{label}</span>
           </button>
         ))}
@@ -305,6 +306,7 @@ export default function App() {
             className={`nav-button ${activeTab === "admin" ? "active" : ""}`}
             onClick={() => setActiveTab("admin")}
           >
+            <Shield size={17} />
             <span>الإدارة</span>
           </button>
         )}
