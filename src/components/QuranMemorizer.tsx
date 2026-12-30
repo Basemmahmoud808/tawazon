@@ -500,7 +500,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                 fontWeight: "800",
                 fontSize: "16px",
                 cursor: "pointer",
-                fontFamily: "Thmanyah Serif Display, serif",
+                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
               }}
             >
               <BookOpen size={18} />
@@ -966,7 +966,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                 border: "1.5px solid var(--gold-mid)",
                 backgroundColor: "var(--gold-light)",
                 color: "var(--brand)",
-                fontFamily: "Thmanyah Serif Display, serif",
+                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
                 fontSize: "24px",
                 fontWeight: "bold",
                 marginBottom: "14px",
@@ -979,7 +979,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               <div
                 style={{
                   textAlign: "center",
-                  fontFamily: "Thmanyah Serif Display, serif",
+                  fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
                   fontSize: "22px",
                   color: "var(--text-main)",
                   marginBottom: "20px",
@@ -992,7 +992,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             {/* Continuous Mushaf Lines with Horizontal Guide Lines */}
             <div
               style={{
-                fontFamily: "Thmanyah Serif Display, serif",
+                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
                 fontSize: "26px",
                 lineHeight: "2.65",
                 textAlign: "justify",
@@ -1344,7 +1344,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                         textAlign: "right",
                         fontSize: "18px",
                         lineHeight: "1.9",
-                        fontFamily: "Thmanyah Serif Display, serif",
+                        fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
                         cursor: selectedOption !== null ? "default" : "pointer",
                       }}
                     >
@@ -1575,7 +1575,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               <div
                 style={{
                   textAlign: "center",
-                  fontFamily: "Thmanyah Serif Display, serif",
+                  fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
                   fontSize: "23px",
                   color: "var(--brand)",
                   fontWeight: "bold",
@@ -1670,9 +1670,9 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             {/* Inline Side-by-Side Verses */}
             <div
               style={{
-                fontFamily: "Thmanyah Serif Display, serif",
-                fontSize: "24px",
-                lineHeight: "2.35",
+                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
+                fontSize: "26px",
+                lineHeight: "2.55",
                 color: "var(--text-main)",
                 textAlign: "justify",
                 direction: "rtl",

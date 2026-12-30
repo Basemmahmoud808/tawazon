@@ -298,7 +298,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div
               style={{
-                fontFamily: "Thmanyah Serif Display, serif",
+                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
                 fontSize: `${fontSize}px`,
                 lineHeight: "2.25",
                 color: "var(--text-main)",
