@@ -1490,3 +1490,32 @@ body.dark-mode .login-theme-toggle {
     border-radius: 6px !important;
   }
 }
+
+/* ── Global Mobile Ergonomics & Touch Polish ────────────────────────────── */
+html, body {
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, select, input {
+  touch-action: manipulation;
+}
+
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .main-content {
+    padding-bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 520px) {
+  .card {
+    padding: 14px;
+    border-radius: 16px;
+  }
+}
