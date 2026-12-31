@@ -49,7 +49,9 @@ export function useUniversalArabicSpeech() {
   const meterStreamRef = useRef<MediaStream | null>(null);
   const meterCtxRef = useRef<AudioContext | null>(null);
   const meterRafRef = useRef<number | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const segmentTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const transcribeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingBlobsRef = useRef<Blob[]>([]);
   const mimeTypeRef = useRef<string>("audio/webm");
   const isModelReadyRef = useRef(false);
   const isProcessingRef = useRef(false);
@@ -57,7 +59,7 @@ export function useUniversalArabicSpeech() {
   const useFallbackModeRef = useRef(!isNativeSupported);
   const hasReceivedNativeResultRef = useRef(false);
   const nativeWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const processAccumulatedAudioRef = useRef<() => Promise<void>>(async () => {});
+  const processNextSegmentRef = useRef<() => Promise<void>>(async () => {});
 
   const stopMeter = useCallback(() => {
     if (meterRafRef.current !== null) {
@@ -104,7 +106,7 @@ export function useUniversalArabicSpeech() {
         };
         meterRafRef.current = requestAnimationFrame(tick);
       } catch {
-        // Ignore meter failure if audio permission was not yet granted
+        // Ignore meter failure
       }
     },
     [stopMeter]
@@ -125,18 +127,29 @@ export function useUniversalArabicSpeech() {
         isModelReadyRef.current = true;
         setIsModelLoading(false);
         setModelProgress(100);
-        if (chunksRef.current.length > 0 && activeFallbackRef.current) {
-          void processAccumulatedAudioRef.current();
+        if (pendingBlobsRef.current.length > 0 && activeFallbackRef.current) {
+          void processNextSegmentRef.current();
         }
       } else if (type === "result") {
+        if (transcribeTimeoutRef.current) {
+          clearTimeout(transcribeTimeoutRef.current);
+          transcribeTimeoutRef.current = null;
+        }
         isModelReadyRef.current = true;
         isProcessingRef.current = false;
         setIsModelLoading(false);
         setIsTranscribing(false);
         if (typeof text === "string" && text.trim()) {
-          setTranscript(text.trim());
+          setTranscript((prev) => `${prev} ${text.trim()}`.trim());
+        }
+        if (pendingBlobsRef.current.length > 0 && activeFallbackRef.current) {
+          void processNextSegmentRef.current();
         }
       } else if (type === "error") {
+        if (transcribeTimeoutRef.current) {
+          clearTimeout(transcribeTimeoutRef.current);
+          transcribeTimeoutRef.current = null;
+        }
         isProcessingRef.current = false;
         setIsModelLoading(false);
         setIsTranscribing(false);
@@ -149,6 +162,14 @@ export function useUniversalArabicSpeech() {
 
   const stopMediaCapture = useCallback(() => {
     activeFallbackRef.current = false;
+    if (segmentTimerRef.current) {
+      clearInterval(segmentTimerRef.current);
+      segmentTimerRef.current = null;
+    }
+    if (transcribeTimeoutRef.current) {
+      clearTimeout(transcribeTimeoutRef.current);
+      transcribeTimeoutRef.current = null;
+    }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       try {
         mediaRecorderRef.current.stop();
@@ -159,6 +180,8 @@ export function useUniversalArabicSpeech() {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    isProcessingRef.current = false;
+    setIsTranscribing(false);
   }, []);
 
   const stopNativeSpeech = useCallback(() => {
@@ -183,10 +206,13 @@ export function useUniversalArabicSpeech() {
     setInterimTranscript("");
   }, [stopNativeSpeech, stopMediaCapture, stopMeter]);
 
-  const processAccumulatedAudio = useCallback(async () => {
-    if (chunksRef.current.length === 0 || isProcessingRef.current) return;
-    const blob = new Blob(chunksRef.current, { type: mimeTypeRef.current });
-    if (blob.size < 1200) return;
+  const processNextSegment = useCallback(async () => {
+    if (pendingBlobsRef.current.length === 0 || isProcessingRef.current) return;
+    const blob = pendingBlobsRef.current.shift()!;
+    if (blob.size < 1200) {
+      if (pendingBlobsRef.current.length > 0) void processNextSegment();
+      return;
+    }
 
     if (voiceProxyUrl) {
       try {
@@ -199,10 +225,12 @@ export function useUniversalArabicSpeech() {
         });
         if (res.ok) {
           const data = await res.json();
-          if (data?.text) setTranscript(String(data.text).trim());
+          if (data?.text) {
+            setTranscript((prev) => `${prev} ${String(data.text).trim()}`.trim());
+          }
         }
       } catch {
-        // Silent retry on next chunk
+        // Silent retry on next segment
       } finally {
         isProcessingRef.current = false;
         setIsTranscribing(false);
@@ -210,12 +238,21 @@ export function useUniversalArabicSpeech() {
       return;
     }
 
-    if (!isModelReadyRef.current) return;
+    if (!isModelReadyRef.current) {
+      // Put back at front until model finishes loading (keep max 3 queued)
+      pendingBlobsRef.current = [blob, ...pendingBlobsRef.current].slice(-3);
+      return;
+    }
+
     try {
       isProcessingRef.current = true;
       setIsTranscribing(true);
       const float32 = await blobTo16kFloat32(blob);
       const worker = ensureWorker();
+      transcribeTimeoutRef.current = setTimeout(() => {
+        isProcessingRef.current = false;
+        setIsTranscribing(false);
+      }, 12000);
       worker.postMessage({ type: "transcribe", audio: float32 }, [float32.buffer]);
     } catch {
       isProcessingRef.current = false;
@@ -224,8 +261,8 @@ export function useUniversalArabicSpeech() {
   }, [voiceProxyUrl, ensureWorker]);
 
   useEffect(() => {
-    processAccumulatedAudioRef.current = processAccumulatedAudio;
-  }, [processAccumulatedAudio]);
+    processNextSegmentRef.current = processNextSegment;
+  }, [processNextSegment]);
 
   const startUniversalVoiceMic = useCallback(async () => {
     setError("");
@@ -244,35 +281,54 @@ export function useUniversalArabicSpeech() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      chunksRef.current = [];
+      pendingBlobsRef.current = [];
       void startMeter(stream);
 
       const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
       const supportedType = preferred.find((t) => MediaRecorder.isTypeSupported(t)) || "";
       mimeTypeRef.current = supportedType || "audio/webm";
 
-      const recorder = supportedType
-        ? new MediaRecorder(stream, { mimeType: supportedType })
-        : new MediaRecorder(stream);
+      const startSegmentRecorder = () => {
+        if (!activeFallbackRef.current || !streamRef.current) return;
+        const segmentChunks: Blob[] = [];
+        const recorder = supportedType
+          ? new MediaRecorder(streamRef.current, { mimeType: supportedType })
+          : new MediaRecorder(streamRef.current);
 
-      recorder.ondataavailable = (ev: BlobEvent) => {
-        if (ev.data && ev.data.size > 0) {
-          chunksRef.current.push(ev.data);
-          if (activeFallbackRef.current) {
-            void processAccumulatedAudio();
+        recorder.ondataavailable = (ev: BlobEvent) => {
+          if (ev.data && ev.data.size > 0) segmentChunks.push(ev.data);
+        };
+
+        recorder.onstop = () => {
+          if (segmentChunks.length > 0) {
+            const fullSeg = new Blob(segmentChunks, { type: mimeTypeRef.current });
+            pendingBlobsRef.current.push(fullSeg);
+            if (pendingBlobsRef.current.length > 4) {
+              pendingBlobsRef.current = pendingBlobsRef.current.slice(-4);
+            }
+            if (activeFallbackRef.current) {
+              void processNextSegmentRef.current();
+            }
           }
-        }
+        };
+
+        mediaRecorderRef.current = recorder;
+        recorder.start();
       };
 
-      recorder.onstop = () => {
-        if (chunksRef.current.length > 0) {
-          void processAccumulatedAudio();
-        }
-      };
-
-      mediaRecorderRef.current = recorder;
       activeFallbackRef.current = true;
-      recorder.start(1400);
+      startSegmentRecorder();
+
+      // Rotate clean standalone 2.8s audio segments so each decodes & transcribes in < 1s
+      segmentTimerRef.current = setInterval(() => {
+        if (!activeFallbackRef.current) return;
+        const current = mediaRecorderRef.current;
+        if (current && current.state === "recording") {
+          current.stop();
+        }
+        startSegmentRecorder();
+      }, 2800);
+
       setIsListening(true);
     } catch (err: any) {
       stopMediaCapture();
@@ -284,14 +340,13 @@ export function useUniversalArabicSpeech() {
         setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
       }
     }
-  }, [voiceProxyUrl, ensureWorker, processAccumulatedAudio, stopMediaCapture, startMeter, stopMeter]);
+  }, [voiceProxyUrl, ensureWorker, stopMediaCapture, startMeter, stopMeter]);
 
   const startNativeSpeech = useCallback(async () => {
     setError("");
     setEngineMode("native");
     hasReceivedNativeResultRef.current = false;
 
-    // Brave blocks Google Web Speech servers silently or with network error; use local Whisper immediately
     const isBrave = Boolean((navigator as any).brave && (await (navigator as any).brave.isBrave?.()));
     if (isBrave) {
       useFallbackModeRef.current = true;
@@ -364,7 +419,6 @@ export function useUniversalArabicSpeech() {
       recognition.start();
       setIsListening(true);
 
-      // Watchdog: if native speech yields 0 results after 5s, switch seamlessly to local engine
       nativeWatchdogRef.current = setTimeout(() => {
         if (!hasReceivedNativeResultRef.current && recognitionRef.current === recognition) {
           stopNativeSpeech();
@@ -391,7 +445,7 @@ export function useUniversalArabicSpeech() {
     setTranscript("");
     setInterimTranscript("");
     setError("");
-    chunksRef.current = [];
+    pendingBlobsRef.current = [];
   }, []);
 
   useEffect(() => {

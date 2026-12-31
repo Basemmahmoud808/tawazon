@@ -1,14 +1,13 @@
-// Lightweight Web Worker: dynamically loads Transformers.js from CDN only when
-// the user's browser (e.g. Brave/Firefox) blocks native Web Speech API.
+// Lightweight Web Worker: dynamically loads Transformers.js ESM bundle from CDN
+// when the browser (e.g. Brave/Firefox) blocks native Web Speech API.
 let transcriberPromise: Promise<any> | null = null;
 
 async function getTranscriber(onProgress: (pct: number) => void) {
   if (!transcriberPromise) {
     transcriberPromise = (async () => {
-      const cdnUrl = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0";
+      const cdnUrl = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0/dist/transformers.min.js";
       const mod: any = await import(/* @vite-ignore */ cdnUrl);
       mod.env.allowLocalModels = false;
-      // Use whisper-tiny across both mobile and desktop for fast initial load (~40MB)
       const modelName = "onnx-community/whisper-tiny";
       return mod.pipeline("automatic-speech-recognition", modelName, {
         dtype: "q8",
@@ -52,6 +51,7 @@ self.addEventListener("message", async (event: MessageEvent) => {
       const output = await transcriber(audio, {
         language: "arabic",
         task: "transcribe",
+        chunk_length_s: 15,
       });
       const text = Array.isArray(output)
         ? output.map((o: any) => o?.text || "").join(" ").trim()
