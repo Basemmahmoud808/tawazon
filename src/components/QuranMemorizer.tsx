@@ -163,6 +163,8 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     isTranscribing,
     transcript: spokenTranscript,
     interimTranscript,
+    micLevel,
+    engineMode,
     error: speechError,
     startListening: startSpeechEngine,
     stopListening,
@@ -845,6 +847,32 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                 </span>
               </div>
             </div>
+
+            {isListening && (
+              <div
+                style={{
+                  marginTop: "10px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  fontSize: "12px",
+                  color: "var(--text-muted)",
+                  fontWeight: "700",
+                }}
+              >
+                <span>مستوى صوت المايك ({engineMode === "local" ? "محرك محلي" : "مباشر"}):</span>
+                <div style={{ flex: 1, maxWidth: "180px", height: "8px", borderRadius: "99px", backgroundColor: "var(--bg-accent)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${micLevel}%`,
+                      height: "100%",
+                      backgroundColor: micLevel > 12 ? "#22C55E" : "var(--gold)",
+                      transition: "width 0.1s linear",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             {isModelLoading && (
               <div

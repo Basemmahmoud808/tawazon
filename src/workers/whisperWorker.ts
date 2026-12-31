@@ -8,8 +8,8 @@ async function getTranscriber(onProgress: (pct: number) => void) {
       const cdnUrl = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0";
       const mod: any = await import(/* @vite-ignore */ cdnUrl);
       mod.env.allowLocalModels = false;
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(self.navigator?.userAgent || "");
-      const modelName = isMobile ? "onnx-community/whisper-tiny" : "onnx-community/whisper-base";
+      // Use whisper-tiny across both mobile and desktop for fast initial load (~40MB)
+      const modelName = "onnx-community/whisper-tiny";
       return mod.pipeline("automatic-speech-recognition", modelName, {
         dtype: "q8",
         progress_callback: (info: any) => {

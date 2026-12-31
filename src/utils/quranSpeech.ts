@@ -40,19 +40,34 @@ const UTHMANI_IMLAI_MAP: Record<string, string> = {
   "الصراط": "السراط",
   "صراط": "سراط",
   "اولئك": "اوليك",
+  "اولايك": "اوليك",
+  "اوليك": "اولئك",
   "الرحمن": "الرحمان",
+  "ذالك": "ذلك",
+  "هاذا": "هذا",
+  "هاذه": "هذه",
+  "هاولاء": "هولاء",
+  "لاكن": "لكن",
+  "الاه": "اله",
+  "الاله": "الاله",
   "طه": "طاها",
   "يس": "ياسين",
+  "الم": "الف لام ميم",
+  "باسم": "بسم",
 };
 
 export function normalizeQuranicArabic(text: string): string {
   const cleaned = text
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+    // Preserve alif maqsura + dagger alif (e.g. مُوسَىٰ -> موسي) before converting dagger alif
+    .replace(/ى\u0670/g, "ي")
+    // Convert standalone/medial Uthmani dagger alif (e.g. الْكِتَٰبُ, قَٰلَ) to regular alif
+    .replace(/\u0670/g, "ا")
+    // Remove Uthmani small high letters / zero / pause marks & diacritics
+    .replace(/[\u0610-\u061A\u064B-\u065F\u06D6-\u06ED\u0640\u06DF\u06E0\u06E2\u06E5\u06E6]/g, "")
     .replace(/[ٱأإآ]/g, "ا")
     .replace(/ة/g, "ه")
     .replace(/ى/g, "ي")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
+    .replace(/[ؤئء]/g, "ا")
     .replace(/[^\u0621-\u064A\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -108,17 +123,16 @@ export function wordsMatch(expectedNorm: string, spokenNorm: string): boolean {
   const maxLen = Math.max(expectedNorm.length, spokenNorm.length);
   if (maxLen <= 2) return expectedNorm === spokenNorm;
   const dist = levenshtein(expectedNorm, spokenNorm);
-  if (maxLen >= 4 && dist <= 1) return true;
-  if (maxLen >= 7 && dist <= 2) return true;
+  if (maxLen >= 3 && dist <= 1) return true;
+  if (maxLen >= 6 && dist <= 2) return true;
   return false;
 }
 
 /**
  * Tarteel-style self-correcting continuous alignment:
  * - Correct words reveal immediately and advance.
- * - If a wrong word is spoken, the current expected position turns RED (without revealing the word)
- *   and waits for the user to self-correct, OR if the user skipped 1 word and said the next word,
- *   flags the skipped word and continues.
+ * - Handles Uthmani merged/split tokens (e.g. "يا أيها" <-> "يأيها", "عن ما" <-> "عم").
+ * - Handles 1-2 skipped words without getting permanently stuck.
  */
 export function alignSpokenWithTarget(
   targetWords: TokenizedWord[],
@@ -158,7 +172,7 @@ export function alignSpokenWithTarget(
       continue;
     }
 
-    // Check if 2 spoken tokens merge into 1 Quranic word (e.g., "عن ما" -> "عم", "من ما" -> "مما")
+    // Check if 2 spoken tokens merge into 1 Quranic word (e.g., "عن ما" -> "عم", "يا ايها" -> "ياايها")
     if (
       sIdx + 1 < spokenTokens.length &&
       wordsMatch(expected.normalized, `${spoken}${spokenTokens[sIdx + 1]}`)
@@ -189,6 +203,31 @@ export function alignSpokenWithTarget(
       hasActiveError = false;
       activeErrorSpoken = "";
       tIdx += 2;
+      sIdx++;
+      continue;
+    }
+
+    // Lookahead 2 words if user continued reciting past a misheard word
+    if (
+      tIdx + 2 < total &&
+      wordsMatch(targetWords[tIdx + 2].normalized, spoken) &&
+      sIdx + 1 < spokenTokens.length &&
+      tIdx + 3 < total &&
+      wordsMatch(targetWords[tIdx + 3].normalized, spokenTokens[sIdx + 1])
+    ) {
+      statuses[tIdx] = "wrong";
+      statuses[tIdx + 1] = "wrong";
+      mistakes.push({
+        index: tIdx,
+        expected: expected.original,
+        spoken: "(كلمة ناقصة)",
+        ayahNumber: expected.ayahNumber,
+      });
+      statuses[tIdx + 2] = "correct";
+      lastMatchedIndex = tIdx + 2;
+      hasActiveError = false;
+      activeErrorSpoken = "";
+      tIdx += 3;
       sIdx++;
       continue;
     }

@@ -38,19 +38,77 @@ export function useUniversalArabicSpeech() {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
+  const [micLevel, setMicLevel] = useState(0);
+  const [engineMode, setEngineMode] = useState<"native" | "local">("native");
   const [error, setError] = useState("");
 
   const recognitionRef = useRef<any>(null);
   const workerRef = useRef<Worker | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const meterStreamRef = useRef<MediaStream | null>(null);
+  const meterCtxRef = useRef<AudioContext | null>(null);
+  const meterRafRef = useRef<number | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const mimeTypeRef = useRef<string>("audio/webm");
   const isModelReadyRef = useRef(false);
   const isProcessingRef = useRef(false);
   const activeFallbackRef = useRef(false);
   const useFallbackModeRef = useRef(!isNativeSupported);
+  const hasReceivedNativeResultRef = useRef(false);
+  const nativeWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const processAccumulatedAudioRef = useRef<() => Promise<void>>(async () => {});
+
+  const stopMeter = useCallback(() => {
+    if (meterRafRef.current !== null) {
+      cancelAnimationFrame(meterRafRef.current);
+      meterRafRef.current = null;
+    }
+    if (meterCtxRef.current) {
+      void meterCtxRef.current.close().catch(() => {});
+      meterCtxRef.current = null;
+    }
+    if (meterStreamRef.current) {
+      meterStreamRef.current.getTracks().forEach((t) => t.stop());
+      meterStreamRef.current = null;
+    }
+    setMicLevel(0);
+  }, []);
+
+  const startMeter = useCallback(
+    async (existingStream?: MediaStream) => {
+      stopMeter();
+      try {
+        const stream =
+          existingStream ||
+          (await navigator.mediaDevices.getUserMedia({ audio: true }));
+        if (!existingStream) meterStreamRef.current = stream;
+
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const ctx = new AudioCtx();
+        meterCtxRef.current = ctx;
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        const source = ctx.createMediaStreamSource(stream);
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+
+        const tick = () => {
+          if (!meterCtxRef.current) return;
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          setMicLevel(Math.min(100, Math.round((avg / 90) * 100)));
+          meterRafRef.current = requestAnimationFrame(tick);
+        };
+        meterRafRef.current = requestAnimationFrame(tick);
+      } catch {
+        // Ignore meter failure if audio permission was not yet granted
+      }
+    },
+    [stopMeter]
+  );
 
   const ensureWorker = useCallback(() => {
     if (workerRef.current) return workerRef.current;
@@ -104,6 +162,10 @@ export function useUniversalArabicSpeech() {
   }, []);
 
   const stopNativeSpeech = useCallback(() => {
+    if (nativeWatchdogRef.current) {
+      clearTimeout(nativeWatchdogRef.current);
+      nativeWatchdogRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend = null;
@@ -116,16 +178,16 @@ export function useUniversalArabicSpeech() {
   const stopListening = useCallback(() => {
     stopNativeSpeech();
     stopMediaCapture();
+    stopMeter();
     setIsListening(false);
     setInterimTranscript("");
-  }, [stopNativeSpeech, stopMediaCapture]);
+  }, [stopNativeSpeech, stopMediaCapture, stopMeter]);
 
   const processAccumulatedAudio = useCallback(async () => {
     if (chunksRef.current.length === 0 || isProcessingRef.current) return;
     const blob = new Blob(chunksRef.current, { type: mimeTypeRef.current });
     if (blob.size < 1200) return;
 
-    // Tier 2: Backend Voice Proxy if configured
     if (voiceProxyUrl) {
       try {
         isProcessingRef.current = true;
@@ -148,7 +210,6 @@ export function useUniversalArabicSpeech() {
       return;
     }
 
-    // Tier 3: Zero-key Built-in Local Whisper-Tiny Worker
     if (!isModelReadyRef.current) return;
     try {
       isProcessingRef.current = true;
@@ -168,6 +229,7 @@ export function useUniversalArabicSpeech() {
 
   const startUniversalVoiceMic = useCallback(async () => {
     setError("");
+    setEngineMode("local");
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("هذا المتصفح لا يدعم الوصول للمايكروفون.");
       return;
@@ -183,6 +245,7 @@ export function useUniversalArabicSpeech() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
+      void startMeter(stream);
 
       const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
       const supportedType = preferred.find((t) => MediaRecorder.isTypeSupported(t)) || "";
@@ -209,10 +272,11 @@ export function useUniversalArabicSpeech() {
 
       mediaRecorderRef.current = recorder;
       activeFallbackRef.current = true;
-      recorder.start(1600);
+      recorder.start(1400);
       setIsListening(true);
     } catch (err: any) {
       stopMediaCapture();
+      stopMeter();
       setIsListening(false);
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
         setError("يرجى السماح بصلاحية المايكروفون في المتصفح لبدء التسميع.");
@@ -220,10 +284,21 @@ export function useUniversalArabicSpeech() {
         setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
       }
     }
-  }, [voiceProxyUrl, ensureWorker, processAccumulatedAudio, stopMediaCapture]);
+  }, [voiceProxyUrl, ensureWorker, processAccumulatedAudio, stopMediaCapture, startMeter, stopMeter]);
 
-  const startNativeSpeech = useCallback(() => {
+  const startNativeSpeech = useCallback(async () => {
     setError("");
+    setEngineMode("native");
+    hasReceivedNativeResultRef.current = false;
+
+    // Brave blocks Google Web Speech servers silently or with network error; use local Whisper immediately
+    const isBrave = Boolean((navigator as any).brave && (await (navigator as any).brave.isBrave?.()));
+    if (isBrave) {
+      useFallbackModeRef.current = true;
+      void startUniversalVoiceMic();
+      return;
+    }
+
     const SpeechRec =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRec();
@@ -231,7 +306,14 @@ export function useUniversalArabicSpeech() {
     recognition.continuous = true;
     recognition.interimResults = true;
 
+    void startMeter();
+
     recognition.onresult = (event: any) => {
+      hasReceivedNativeResultRef.current = true;
+      if (nativeWatchdogRef.current) {
+        clearTimeout(nativeWatchdogRef.current);
+        nativeWatchdogRef.current = null;
+      }
       let finalChunk = "";
       let interimChunk = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -254,6 +336,7 @@ export function useUniversalArabicSpeech() {
       if (code === "no-speech" || code === "aborted") return;
 
       stopNativeSpeech();
+      stopMeter();
       setIsListening(false);
 
       if (code === "not-allowed" || code === "service-not-allowed") {
@@ -261,7 +344,6 @@ export function useUniversalArabicSpeech() {
       } else if (code === "audio-capture") {
         setError("لم يتم العثور على مايكروفون متصل بالجهاز.");
       } else {
-        // Automatic seamless fallback for Brave / Firefox / WebView — zero user setup!
         useFallbackModeRef.current = true;
         void startUniversalVoiceMic();
       }
@@ -281,18 +363,27 @@ export function useUniversalArabicSpeech() {
       recognitionRef.current = recognition;
       recognition.start();
       setIsListening(true);
+
+      // Watchdog: if native speech yields 0 results after 5s, switch seamlessly to local engine
+      nativeWatchdogRef.current = setTimeout(() => {
+        if (!hasReceivedNativeResultRef.current && recognitionRef.current === recognition) {
+          stopNativeSpeech();
+          useFallbackModeRef.current = true;
+          void startUniversalVoiceMic();
+        }
+      }, 5000);
     } catch {
       useFallbackModeRef.current = true;
       void startUniversalVoiceMic();
     }
-  }, [stopNativeSpeech, startUniversalVoiceMic]);
+  }, [stopNativeSpeech, startUniversalVoiceMic, startMeter, stopMeter]);
 
   const startListening = useCallback(() => {
     stopListening();
     if (useFallbackModeRef.current || !isNativeSupported) {
       void startUniversalVoiceMic();
     } else {
-      startNativeSpeech();
+      void startNativeSpeech();
     }
   }, [isNativeSupported, startNativeSpeech, startUniversalVoiceMic, stopListening]);
 
@@ -320,6 +411,8 @@ export function useUniversalArabicSpeech() {
     isTranscribing,
     transcript,
     interimTranscript,
+    micLevel,
+    engineMode,
     error,
     startListening,
     stopListening,
