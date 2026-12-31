@@ -1,28 +1,75 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 
-async function blobTo16kFloat32(blob: Blob): Promise<Float32Array> {
-  const arrayBuffer = await blob.arrayBuffer();
-  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-  const ctx = new AudioCtx({ sampleRate: 16000 });
-  try {
-    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-    if (audioBuffer.sampleRate === 16000) {
-      return audioBuffer.getChannelData(0).slice();
-    }
-    const offline = new OfflineAudioContext(
-      1,
-      Math.ceil(audioBuffer.duration * 16000),
-      16000
-    );
-    const src = offline.createBufferSource();
-    src.buffer = audioBuffer;
-    src.connect(offline.destination);
-    src.start(0);
-    const rendered = await offline.startRendering();
-    return rendered.getChannelData(0).slice();
-  } finally {
-    await ctx.close().catch(() => {});
+const TARGET_SAMPLE_RATE = 16000;
+const RMS_THRESHOLD = 0.012;
+const PRE_ROLL_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.25); // 250ms
+const MIN_SPEECH_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.4); // 400ms
+const MAX_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 3.8); // 3.8s
+const SILENCE_FLUSH_MS = 650;
+const TRANSCRIBE_TIMEOUT_MS = 25000;
+const MAX_QUEUE_SIZE = 4;
+
+function downsampleTo16k(input: Float32Array, sourceRate: number): Float32Array {
+  if (sourceRate === TARGET_SAMPLE_RATE) {
+    return input.slice();
   }
+  const ratio = sourceRate / TARGET_SAMPLE_RATE;
+  const outputLength = Math.floor(input.length / ratio);
+  const output = new Float32Array(outputLength);
+  for (let i = 0; i < outputLength; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    let count = 0;
+    for (let j = start; j < end; j++) {
+      sum += input[j];
+      count++;
+    }
+    output[i] = count > 0 ? sum / count : input[start] || 0;
+  }
+  return output;
+}
+
+function concatFloat32(chunks: Float32Array[]): Float32Array {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const merged = new Float32Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+  return merged;
+}
+
+function float32ToWavBlob(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeString = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+  return new Blob([buffer], { type: "audio/wav" });
 }
 
 export function useUniversalArabicSpeech() {
@@ -35,82 +82,40 @@ export function useUniversalArabicSpeech() {
   const [isListening, setIsListening] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [modelProgress, setModelProgress] = useState(0);
+  const [modelStatusText, setModelStatusText] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [micLevel, setMicLevel] = useState(0);
   const [engineMode, setEngineMode] = useState<"native" | "local">("native");
+  const [isBraveBrowser, setIsBraveBrowser] = useState(false);
   const [error, setError] = useState("");
 
   const recognitionRef = useRef<any>(null);
   const workerRef = useRef<Worker | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const meterStreamRef = useRef<MediaStream | null>(null);
-  const meterCtxRef = useRef<AudioContext | null>(null);
-  const meterRafRef = useRef<number | null>(null);
-  const segmentTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const transcribeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingBlobsRef = useRef<Blob[]>([]);
-  const mimeTypeRef = useRef<string>("audio/webm");
+  const pendingAudioRef = useRef<Float32Array[]>([]);
+  const preRollRef = useRef<Float32Array>(new Float32Array(0));
+  const speechChunksRef = useRef<Float32Array[]>([]);
+  const speechSampleCountRef = useRef(0);
+  const isSpeakingRef = useRef(false);
+  const lastVoiceTimeRef = useRef(0);
   const isModelReadyRef = useRef(false);
   const isProcessingRef = useRef(false);
   const activeFallbackRef = useRef(false);
   const useFallbackModeRef = useRef(!isNativeSupported);
-  const hasReceivedNativeResultRef = useRef(false);
-  const nativeWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const processNextSegmentRef = useRef<() => Promise<void>>(async () => {});
+  const processNextAudioRef = useRef<() => Promise<void>>(async () => {});
 
-  const stopMeter = useCallback(() => {
-    if (meterRafRef.current !== null) {
-      cancelAnimationFrame(meterRafRef.current);
-      meterRafRef.current = null;
+  const clearTranscribeTimeout = useCallback(() => {
+    if (transcribeTimeoutRef.current) {
+      clearTimeout(transcribeTimeoutRef.current);
+      transcribeTimeoutRef.current = null;
     }
-    if (meterCtxRef.current) {
-      void meterCtxRef.current.close().catch(() => {});
-      meterCtxRef.current = null;
-    }
-    if (meterStreamRef.current) {
-      meterStreamRef.current.getTracks().forEach((t) => t.stop());
-      meterStreamRef.current = null;
-    }
-    setMicLevel(0);
   }, []);
-
-  const startMeter = useCallback(
-    async (existingStream?: MediaStream) => {
-      stopMeter();
-      try {
-        const stream =
-          existingStream ||
-          (await navigator.mediaDevices.getUserMedia({ audio: true }));
-        if (!existingStream) meterStreamRef.current = stream;
-
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        const ctx = new AudioCtx();
-        meterCtxRef.current = ctx;
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        const source = ctx.createMediaStreamSource(stream);
-        source.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-
-        const tick = () => {
-          if (!meterCtxRef.current) return;
-          analyser.getByteFrequencyData(data);
-          let sum = 0;
-          for (let i = 0; i < data.length; i++) sum += data[i];
-          const avg = sum / data.length;
-          setMicLevel(Math.min(100, Math.round((avg / 90) * 100)));
-          meterRafRef.current = requestAnimationFrame(tick);
-        };
-        meterRafRef.current = requestAnimationFrame(tick);
-      } catch {
-        // Ignore meter failure
-      }
-    },
-    [stopMeter]
-  );
 
   const ensureWorker = useCallback(() => {
     if (workerRef.current) return workerRef.current;
@@ -118,80 +123,107 @@ export function useUniversalArabicSpeech() {
       new URL("../workers/whisperWorker.ts", import.meta.url),
       { type: "module" }
     );
+
     worker.onmessage = (event: MessageEvent) => {
-      const { type, progress, text, message } = event.data || {};
+      const { type, progress, stage, text, message } = event.data || {};
       if (type === "progress") {
+        const pct = typeof progress === "number" ? progress : 0;
         setIsModelLoading(true);
-        setModelProgress(progress || 0);
+        setModelProgress(pct);
+        setModelStatusText(`جاري تحميل محرك الصوت المحلي: ${pct}%`);
+      } else if (type === "status") {
+        if (stage === "initializing") {
+          setIsModelLoading(true);
+          setModelProgress(99);
+          setModelStatusText("جاري تهيئة المعالج الصوتي في الذاكرة...");
+        }
       } else if (type === "ready") {
         isModelReadyRef.current = true;
         setIsModelLoading(false);
         setModelProgress(100);
-        if (pendingBlobsRef.current.length > 0 && activeFallbackRef.current) {
-          void processNextSegmentRef.current();
+        setModelStatusText("");
+        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
+          void processNextAudioRef.current();
         }
       } else if (type === "result") {
-        if (transcribeTimeoutRef.current) {
-          clearTimeout(transcribeTimeoutRef.current);
-          transcribeTimeoutRef.current = null;
-        }
+        clearTranscribeTimeout();
         isModelReadyRef.current = true;
         isProcessingRef.current = false;
         setIsModelLoading(false);
+        setModelStatusText("");
         setIsTranscribing(false);
         if (typeof text === "string" && text.trim()) {
           setTranscript((prev) => `${prev} ${text.trim()}`.trim());
         }
-        if (pendingBlobsRef.current.length > 0 && activeFallbackRef.current) {
-          void processNextSegmentRef.current();
+        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
+          void processNextAudioRef.current();
         }
       } else if (type === "error") {
-        if (transcribeTimeoutRef.current) {
-          clearTimeout(transcribeTimeoutRef.current);
-          transcribeTimeoutRef.current = null;
-        }
+        clearTranscribeTimeout();
         isProcessingRef.current = false;
         setIsModelLoading(false);
+        setModelStatusText("");
         setIsTranscribing(false);
-        if (message) setError(message);
+        setError(message || "تعذر تشغيل محرك الصوت المحلي.");
       }
     };
+
+    worker.onerror = (event: ErrorEvent) => {
+      clearTranscribeTimeout();
+      isProcessingRef.current = false;
+      setIsModelLoading(false);
+      setModelStatusText("");
+      setIsTranscribing(false);
+      setError(
+        event?.message
+          ? `خطأ في محرك الصوت المحلي: ${event.message}`
+          : "حدث خطأ غير متوقع في محرك الصوت المحلي."
+      );
+    };
+
     workerRef.current = worker;
     return worker;
-  }, []);
+  }, [clearTranscribeTimeout]);
 
-  const stopMediaCapture = useCallback(() => {
+  const stopPcmCapture = useCallback(() => {
     activeFallbackRef.current = false;
-    if (segmentTimerRef.current) {
-      clearInterval(segmentTimerRef.current);
-      segmentTimerRef.current = null;
-    }
-    if (transcribeTimeoutRef.current) {
-      clearTimeout(transcribeTimeoutRef.current);
-      transcribeTimeoutRef.current = null;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+    clearTranscribeTimeout();
+    if (processorNodeRef.current) {
+      processorNodeRef.current.onaudioprocess = null;
       try {
-        mediaRecorderRef.current.stop();
+        processorNodeRef.current.disconnect();
       } catch {}
+      processorNodeRef.current = null;
     }
-    mediaRecorderRef.current = null;
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.disconnect();
+      } catch {}
+      sourceNodeRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    preRollRef.current = new Float32Array(0);
+    speechChunksRef.current = [];
+    speechSampleCountRef.current = 0;
+    isSpeakingRef.current = false;
     isProcessingRef.current = false;
     setIsTranscribing(false);
-  }, []);
+    setMicLevel(0);
+  }, [clearTranscribeTimeout]);
 
   const stopNativeSpeech = useCallback(() => {
-    if (nativeWatchdogRef.current) {
-      clearTimeout(nativeWatchdogRef.current);
-      nativeWatchdogRef.current = null;
-    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onresult = null;
         recognitionRef.current.stop();
       } catch {}
       recognitionRef.current = null;
@@ -200,17 +232,16 @@ export function useUniversalArabicSpeech() {
 
   const stopListening = useCallback(() => {
     stopNativeSpeech();
-    stopMediaCapture();
-    stopMeter();
+    stopPcmCapture();
     setIsListening(false);
     setInterimTranscript("");
-  }, [stopNativeSpeech, stopMediaCapture, stopMeter]);
+  }, [stopNativeSpeech, stopPcmCapture]);
 
-  const processNextSegment = useCallback(async () => {
-    if (pendingBlobsRef.current.length === 0 || isProcessingRef.current) return;
-    const blob = pendingBlobsRef.current.shift()!;
-    if (blob.size < 1200) {
-      if (pendingBlobsRef.current.length > 0) void processNextSegment();
+  const processNextAudio = useCallback(async () => {
+    if (pendingAudioRef.current.length === 0 || isProcessingRef.current) return;
+    const samples = pendingAudioRef.current.shift()!;
+    if (samples.length < MIN_SPEECH_SAMPLES) {
+      if (pendingAudioRef.current.length > 0) void processNextAudio();
       return;
     }
 
@@ -218,10 +249,11 @@ export function useUniversalArabicSpeech() {
       try {
         isProcessingRef.current = true;
         setIsTranscribing(true);
+        const wavBlob = float32ToWavBlob(samples, TARGET_SAMPLE_RATE);
         const res = await fetch(voiceProxyUrl, {
           method: "POST",
-          headers: { "Content-Type": mimeTypeRef.current },
-          body: blob,
+          headers: { "Content-Type": "audio/wav" },
+          body: wavBlob,
         });
         if (res.ok) {
           const data = await res.json();
@@ -230,43 +262,62 @@ export function useUniversalArabicSpeech() {
           }
         }
       } catch {
-        // Silent retry on next segment
+        // Retry silently on the next spoken phrase
       } finally {
         isProcessingRef.current = false;
         setIsTranscribing(false);
+        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
+          void processNextAudio();
+        }
       }
       return;
     }
 
     if (!isModelReadyRef.current) {
-      // Put back at front until model finishes loading (keep max 3 queued)
-      pendingBlobsRef.current = [blob, ...pendingBlobsRef.current].slice(-3);
+      pendingAudioRef.current = [samples, ...pendingAudioRef.current].slice(-MAX_QUEUE_SIZE);
       return;
     }
 
     try {
       isProcessingRef.current = true;
       setIsTranscribing(true);
-      const float32 = await blobTo16kFloat32(blob);
       const worker = ensureWorker();
+      clearTranscribeTimeout();
       transcribeTimeoutRef.current = setTimeout(() => {
         isProcessingRef.current = false;
         setIsTranscribing(false);
-      }, 12000);
-      worker.postMessage({ type: "transcribe", audio: float32 }, [float32.buffer]);
+        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
+          void processNextAudioRef.current();
+        }
+      }, TRANSCRIBE_TIMEOUT_MS);
+      const payload = samples.slice();
+      worker.postMessage({ type: "transcribe", audio: payload }, [payload.buffer]);
     } catch {
+      clearTranscribeTimeout();
       isProcessingRef.current = false;
       setIsTranscribing(false);
     }
-  }, [voiceProxyUrl, ensureWorker]);
+  }, [voiceProxyUrl, ensureWorker, clearTranscribeTimeout]);
 
   useEffect(() => {
-    processNextSegmentRef.current = processNextSegment;
-  }, [processNextSegment]);
+    processNextAudioRef.current = processNextAudio;
+  }, [processNextAudio]);
+
+  const enqueuePhrase = useCallback((phrase: Float32Array) => {
+    if (phrase.length < MIN_SPEECH_SAMPLES) return;
+    pendingAudioRef.current.push(phrase);
+    if (pendingAudioRef.current.length > MAX_QUEUE_SIZE) {
+      pendingAudioRef.current = pendingAudioRef.current.slice(-MAX_QUEUE_SIZE);
+    }
+    if (activeFallbackRef.current) {
+      void processNextAudioRef.current();
+    }
+  }, []);
 
   const startUniversalVoiceMic = useCallback(async () => {
     setError("");
     setEngineMode("local");
+
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("هذا المتصفح لا يدعم الوصول للمايكروفون.");
       return;
@@ -275,64 +326,112 @@ export function useUniversalArabicSpeech() {
     if (!voiceProxyUrl && !isModelReadyRef.current) {
       const worker = ensureWorker();
       setIsModelLoading(true);
+      setModelProgress(0);
+      setModelStatusText("جاري تحميل محرك الصوت المحلي: 0%");
       worker.postMessage({ type: "preload" });
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       streamRef.current = stream;
-      pendingBlobsRef.current = [];
-      void startMeter(stream);
+      pendingAudioRef.current = [];
+      preRollRef.current = new Float32Array(0);
+      speechChunksRef.current = [];
+      speechSampleCountRef.current = 0;
+      isSpeakingRef.current = false;
+      lastVoiceTimeRef.current = 0;
 
-      const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
-      const supportedType = preferred.find((t) => MediaRecorder.isTypeSupported(t)) || "";
-      mimeTypeRef.current = supportedType || "audio/webm";
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
 
-      const startSegmentRecorder = () => {
-        if (!activeFallbackRef.current || !streamRef.current) return;
-        const segmentChunks: Blob[] = [];
-        const recorder = supportedType
-          ? new MediaRecorder(streamRef.current, { mimeType: supportedType })
-          : new MediaRecorder(streamRef.current);
+      const source = ctx.createMediaStreamSource(stream);
+      sourceNodeRef.current = source;
 
-        recorder.ondataavailable = (ev: BlobEvent) => {
-          if (ev.data && ev.data.size > 0) segmentChunks.push(ev.data);
-        };
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      processorNodeRef.current = processor;
 
-        recorder.onstop = () => {
-          if (segmentChunks.length > 0) {
-            const fullSeg = new Blob(segmentChunks, { type: mimeTypeRef.current });
-            pendingBlobsRef.current.push(fullSeg);
-            if (pendingBlobsRef.current.length > 4) {
-              pendingBlobsRef.current = pendingBlobsRef.current.slice(-4);
-            }
-            if (activeFallbackRef.current) {
-              void processNextSegmentRef.current();
+      // Route through a muted gain node so ScriptProcessor runs without speaker feedback
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
+      processor.onaudioprocess = (ev: AudioProcessingEvent) => {
+        if (!activeFallbackRef.current) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const samples16k = downsampleTo16k(input, ctx.sampleRate);
+
+        let sumSq = 0;
+        for (let i = 0; i < samples16k.length; i++) {
+          sumSq += samples16k[i] * samples16k[i];
+        }
+        const rms = Math.sqrt(sumSq / Math.max(1, samples16k.length));
+        setMicLevel(Math.min(100, Math.round((rms / 0.12) * 100)));
+
+        const now = performance.now();
+        if (rms > RMS_THRESHOLD) {
+          lastVoiceTimeRef.current = now;
+          if (!isSpeakingRef.current) {
+            isSpeakingRef.current = true;
+            if (preRollRef.current.length > 0) {
+              speechChunksRef.current = [preRollRef.current];
+              speechSampleCountRef.current = preRollRef.current.length;
+            } else {
+              speechChunksRef.current = [];
+              speechSampleCountRef.current = 0;
             }
           }
-        };
+        }
 
-        mediaRecorderRef.current = recorder;
-        recorder.start();
+        if (isSpeakingRef.current) {
+          speechChunksRef.current.push(samples16k);
+          speechSampleCountRef.current += samples16k.length;
+
+          const silenceElapsed = now - lastVoiceTimeRef.current;
+          if (speechSampleCountRef.current >= MAX_CHUNK_SAMPLES) {
+            const fullPhrase = concatFloat32(speechChunksRef.current);
+            const overlap = fullPhrase.slice(Math.max(0, fullPhrase.length - PRE_ROLL_SAMPLES));
+            enqueuePhrase(fullPhrase);
+            speechChunksRef.current = [overlap];
+            speechSampleCountRef.current = overlap.length;
+            lastVoiceTimeRef.current = now;
+          } else if (silenceElapsed >= SILENCE_FLUSH_MS) {
+            if (speechSampleCountRef.current >= MIN_SPEECH_SAMPLES) {
+              enqueuePhrase(concatFloat32(speechChunksRef.current));
+            }
+            speechChunksRef.current = [];
+            speechSampleCountRef.current = 0;
+            isSpeakingRef.current = false;
+            preRollRef.current = samples16k.slice(
+              Math.max(0, samples16k.length - PRE_ROLL_SAMPLES)
+            );
+          }
+        } else {
+          // Keep a rolling ~250ms pre-roll buffer while silent
+          const combined = concatFloat32([preRollRef.current, samples16k]);
+          preRollRef.current =
+            combined.length > PRE_ROLL_SAMPLES
+              ? combined.slice(combined.length - PRE_ROLL_SAMPLES)
+              : combined;
+        }
       };
 
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+
       activeFallbackRef.current = true;
-      startSegmentRecorder();
-
-      // Rotate clean standalone 2.8s audio segments so each decodes & transcribes in < 1s
-      segmentTimerRef.current = setInterval(() => {
-        if (!activeFallbackRef.current) return;
-        const current = mediaRecorderRef.current;
-        if (current && current.state === "recording") {
-          current.stop();
-        }
-        startSegmentRecorder();
-      }, 2800);
-
       setIsListening(true);
     } catch (err: any) {
-      stopMediaCapture();
-      stopMeter();
+      stopPcmCapture();
       setIsListening(false);
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
         setError("يرجى السماح بصلاحية المايكروفون في المتصفح لبدء التسميع.");
@@ -340,15 +439,17 @@ export function useUniversalArabicSpeech() {
         setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
       }
     }
-  }, [voiceProxyUrl, ensureWorker, stopMediaCapture, startMeter, stopMeter]);
+  }, [voiceProxyUrl, ensureWorker, stopPcmCapture, enqueuePhrase]);
 
   const startNativeSpeech = useCallback(async () => {
     setError("");
     setEngineMode("native");
-    hasReceivedNativeResultRef.current = false;
 
-    const isBrave = Boolean((navigator as any).brave && (await (navigator as any).brave.isBrave?.()));
+    const isBrave = Boolean(
+      (navigator as any).brave && (await (navigator as any).brave.isBrave?.())
+    );
     if (isBrave) {
+      setIsBraveBrowser(true);
       useFallbackModeRef.current = true;
       void startUniversalVoiceMic();
       return;
@@ -360,15 +461,9 @@ export function useUniversalArabicSpeech() {
     recognition.lang = "ar-SA";
     recognition.continuous = true;
     recognition.interimResults = true;
-
-    void startMeter();
+    recognition.maxAlternatives = 3;
 
     recognition.onresult = (event: any) => {
-      hasReceivedNativeResultRef.current = true;
-      if (nativeWatchdogRef.current) {
-        clearTimeout(nativeWatchdogRef.current);
-        nativeWatchdogRef.current = null;
-      }
       let finalChunk = "";
       let interimChunk = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -391,7 +486,6 @@ export function useUniversalArabicSpeech() {
       if (code === "no-speech" || code === "aborted") return;
 
       stopNativeSpeech();
-      stopMeter();
       setIsListening(false);
 
       if (code === "not-allowed" || code === "service-not-allowed") {
@@ -399,6 +493,7 @@ export function useUniversalArabicSpeech() {
       } else if (code === "audio-capture") {
         setError("لم يتم العثور على مايكروفون متصل بالجهاز.");
       } else {
+        // Fallback cleanly on network/engine failures
         useFallbackModeRef.current = true;
         void startUniversalVoiceMic();
       }
@@ -415,22 +510,15 @@ export function useUniversalArabicSpeech() {
     };
 
     try {
+      // Do NOT open a second getUserMedia stream here; it steals the mic from SpeechRecognition
       recognitionRef.current = recognition;
       recognition.start();
       setIsListening(true);
-
-      nativeWatchdogRef.current = setTimeout(() => {
-        if (!hasReceivedNativeResultRef.current && recognitionRef.current === recognition) {
-          stopNativeSpeech();
-          useFallbackModeRef.current = true;
-          void startUniversalVoiceMic();
-        }
-      }, 5000);
     } catch {
       useFallbackModeRef.current = true;
       void startUniversalVoiceMic();
     }
-  }, [stopNativeSpeech, startUniversalVoiceMic, startMeter, stopMeter]);
+  }, [stopNativeSpeech, startUniversalVoiceMic]);
 
   const startListening = useCallback(() => {
     stopListening();
@@ -445,7 +533,10 @@ export function useUniversalArabicSpeech() {
     setTranscript("");
     setInterimTranscript("");
     setError("");
-    pendingBlobsRef.current = [];
+    pendingAudioRef.current = [];
+    speechChunksRef.current = [];
+    speechSampleCountRef.current = 0;
+    isSpeakingRef.current = false;
   }, []);
 
   useEffect(() => {
@@ -462,11 +553,13 @@ export function useUniversalArabicSpeech() {
     isListening,
     isModelLoading,
     modelProgress,
+    modelStatusText,
     isTranscribing,
     transcript,
     interimTranscript,
     micLevel,
     engineMode,
+    isBraveBrowser,
     error,
     startListening,
     stopListening,

@@ -160,11 +160,13 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     isListening,
     isModelLoading,
     modelProgress,
+    modelStatusText,
     isTranscribing,
     transcript: spokenTranscript,
     interimTranscript,
     micLevel,
     engineMode,
+    isBraveBrowser,
     error: speechError,
     startListening: startSpeechEngine,
     stopListening,
@@ -460,6 +462,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
   const resetReciteSession = () => {
     stopListening();
     resetTranscript();
+    autoRecordedAyahsRef.current.clear();
     setManualRevealedIndices(new Set());
     setReciteSeconds(0);
     setShowMistakesPanel(false);
@@ -848,31 +851,73 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               </div>
             </div>
 
-            {isListening && (
+            {isBraveBrowser && engineMode === "local" && (
               <div
                 style={{
                   marginTop: "10px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  backgroundColor: "var(--gold-light)",
+                  border: "1px solid var(--gold-mid)",
                   fontSize: "12px",
-                  color: "var(--text-muted)",
                   fontWeight: "700",
+                  color: "var(--text-main)",
                 }}
               >
-                <span>مستوى صوت المايك ({engineMode === "local" ? "محرك محلي" : "مباشر"}):</span>
-                <div style={{ flex: 1, maxWidth: "180px", height: "8px", borderRadius: "99px", backgroundColor: "var(--bg-accent)", overflow: "hidden" }}>
-                  <div
-                    style={{
-                      width: `${micLevel}%`,
-                      height: "100%",
-                      backgroundColor: micLevel > 12 ? "#22C55E" : "var(--gold)",
-                      transition: "width 0.1s linear",
-                    }}
-                  />
-                </div>
+                متصفح Brave يحجب التعرف الصوتي السحابي الفوري، لذا تم تفعيل المحرك المحلي تلقائياً. لاستجابة لحظية (أقل من 100ms)، يمكنك فتح الموقع في Chrome أو Edge أو Safari.
               </div>
             )}
+
+            {isListening &&
+              (engineMode === "local" ? (
+                <div
+                  style={{
+                    marginTop: "10px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    fontSize: "12px",
+                    color: "var(--text-muted)",
+                    fontWeight: "700",
+                  }}
+                >
+                  <span>مستوى صوت المايك (محرك محلي):</span>
+                  <div style={{ flex: 1, maxWidth: "180px", height: "8px", borderRadius: "99px", backgroundColor: "var(--bg-accent)", overflow: "hidden" }}>
+                    <div
+                      style={{
+                        width: `${micLevel}%`,
+                        height: "100%",
+                        backgroundColor: micLevel > 12 ? "#22C55E" : "var(--gold)",
+                        transition: "width 0.1s linear",
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    marginTop: "10px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontSize: "12px",
+                    color: "var(--brand)",
+                    fontWeight: "700",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: "9px",
+                      height: "9px",
+                      borderRadius: "50%",
+                      backgroundColor: "#22C55E",
+                      boxShadow: "0 0 0 4px rgba(34, 197, 94, 0.22)",
+                      display: "inline-block",
+                    }}
+                  />
+                  <span>الميكروفون نشط — التسميع الفوري المباشر</span>
+                </div>
+              ))}
 
             {isModelLoading && (
               <div
@@ -888,7 +933,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                 }}
               >
                 <div>
-                  جاري تجهيز محرك الصوت التلقائي لأول مرة في متصفحك: {modelProgress}% (انتظر حتى يصل 100% ليبدأ التعرف على صوتك)
+                  {modelStatusText || `جاري تحميل محرك الصوت المحلي: ${modelProgress}%`}
                 </div>
                 <div style={{ width: "100%", height: "6px", borderRadius: "99px", backgroundColor: "var(--bg-accent)", marginTop: "8px", overflow: "hidden" }}>
                   <div style={{ width: `${modelProgress}%`, height: "100%", backgroundColor: "var(--brand)", transition: "width 0.2s ease" }} />
