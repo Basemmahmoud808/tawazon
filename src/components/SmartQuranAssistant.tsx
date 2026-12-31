@@ -30,8 +30,11 @@ interface SmartQuranAssistantProps {
   activeSurah: number;
   memorizedAyahs: MemorizedMap;
   totalMemorizedAyahs: number;
+  totalRecitedAyahs?: number;
+  totalReviewedAyahs?: number;
+  overallProgressPercent?: number;
   dueReviewsCount: number;
-  onOpenSurah: (surahNumber: number, mode?: "memorize" | "recite" | "test") => void;
+  onOpenSurah: (surahNumber: number, mode?: "memorize" | "recite" | "test" | "review") => void;
   onSetDailyTarget: (target: number) => void;
 }
 
@@ -46,6 +49,9 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
   activeSurah,
   memorizedAyahs,
   totalMemorizedAyahs,
+  totalRecitedAyahs = 0,
+  totalReviewedAyahs = 0,
+  overallProgressPercent = 0,
   dueReviewsCount,
   onOpenSurah,
   onSetDailyTarget,
@@ -75,7 +81,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
       id: "welcome",
       sender: "bot",
       verified: true,
-      text: "أهلاً بك في مساعد توازن الذكي. أعتمد حصرياً على النص القرآني العثماني الموثق، التفسير الميسر، وبيانات السور المؤكدة دون أي تأليف.\nجرّب سؤالي عن أي شيء: «البقرة 255»، «متشابهات السورة»، «أطول سورة»، «بنسى كتير»، «المايك مش شغال»، أو «خطة 10 أيام».",
+      text: "أهلاً بك في مساعد توازن الذكي. أعتمد حصرياً على النص القرآني الموثق، التفسير الميسر، وبيانات السور المؤكدة دون أي تأليف.\n\nاسألني بالتفصيل عن أي شيء: «تفسير سورة الرعد 1»، «متشابهات السورة»، «احسب تقدمي»، «أطول سورة»، «بنسى كتير»، أو «خطة 10 أيام».",
     },
   ]);
 
@@ -125,35 +131,44 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
       const json = await res.json();
       const ayahs: { numberInSurah: number; text: string }[] = json?.data?.ayahs || [];
 
-      const prefixGroups = new Map<string, number[]>();
+      const prefixGroups = new Map<string, { num: number; text: string }[]>();
       for (const a of ayahs) {
         const words = normalizeQuranicArabic(a.text).split(" ").filter(Boolean);
         if (words.length >= 2) {
           const key = `${words[0]} ${words[1]}`;
           const list = prefixGroups.get(key) || [];
-          list.push(a.numberInSurah);
+          list.push({ num: a.numberInSurah, text: a.text });
           prefixGroups.set(key, list);
         }
       }
 
       const repeated = Array.from(prefixGroups.entries())
-        .filter(([, nums]) => nums.length > 1)
-        .slice(0, 6);
+        .filter(([, items]) => items.length > 1)
+        .slice(0, 4);
 
       if (repeated.length === 0) {
         pushMessage({
           sender: "bot",
           verified: true,
-          text: `تم فحص جميع آيات سورة ${meta.name} (${meta.ayahCount} آية): لا توجد بدايات آيات متكررة داخل السورة قد تسبب التباساً.`,
+          text: `تم فحص جميع آيات سورة ${meta.name} (${meta.ayahCount} آية) من النص القرآني الموثق:\n\nلا توجد آيات متشابهة في البداية داخل هذه السورة، مما يجعل حفظها أكثر سلاسة ووضوحاً. يمكنك التركيز على الربط الموضوعي بين الآيات أو مراجعتها مباشرة من تبويب «مراجعة».`,
+          actionSurah: targetSurah,
+          actionLabel: `مراجعة سورة ${meta.name}`,
         });
       } else {
-        const lines = repeated
-          .map(([phrase, nums]) => `• «${phrase}...» وردت في الآيات: (${nums.join("، ")})`)
-          .join("\n");
+        const sections = repeated
+          .map(([phrase, items]) => {
+            const examples = items
+              .slice(0, 3)
+              .map((it) => `   - الآية (${it.num}): «${it.text}»`)
+              .join("\n");
+            return `• التشابه في بداية الآيات بعبارة «${phrase}...» (تكررت ${items.length} مرات في الآيات: ${items.map((i) => i.num).join("، ")}):\n${examples}`;
+          })
+          .join("\n\n");
+
         pushMessage({
           sender: "bot",
           verified: true,
-          text: `تحليل متشابهات وبدايات الآيات المتكررة في سورة ${meta.name}:\n${lines}`,
+          text: `شرح تفصيلي لمتشابهات سورة ${meta.name} (${meta.ayahCount} آية) من النص القرآني الموثق:\n\n${sections}\n\nنصيحة عملية للتفريق: احفظ الكلمة التي تلي البداية المتشابهة مباشرة في كل آية، واربط رقم الآية بسياقها قبل الانتقال للآية التالية.`,
           actionSurah: targetSurah,
           actionLabel: `تسميع سورة ${meta.name}`,
         });
@@ -363,6 +378,35 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
         text: isAboutTajweed
           ? "تفضل، اسألني عن أي حكم تجويدي تريده! أستطيع شرح: أحكام النون الساكنة والتنوين، الميم الساكنة، المدود، القلقلة، الغنة، التفخيم والترقيق، وعلامات الوقف في المصحف."
           : "تفضل، اسأل ما شئت! أنا جاهز للإجابة بمعلومات موثقة عن: أي آية أو سورة، التفسير الميسر، أحكام التجويد، المتشابهات، أو خطط الحفظ.",
+      });
+      return;
+    }
+
+    // ── 1c. Automatic Progress & Memorization Report ──
+    const isProgressQuery =
+      norm.includes("تقدمي") ||
+      norm.includes("حفظت قد") ||
+      norm.includes("سمعت قد") ||
+      norm.includes("احسب") ||
+      norm.includes("مستواي") ||
+      norm.includes("انجازي");
+
+    if (isProgressQuery) {
+      const surahMemCount = (memorizedAyahs[activeSurah] || []).length;
+      pushMessage({
+        sender: "bot",
+        verified: true,
+        text:
+          `تقرير تقدمك المحسوب تلقائياً من نشاطك الفعلي:\n\n` +
+          `• إجمالي الآيات المحفوظة: ${totalMemorizedAyahs} آية من أصل ${TOTAL_QURAN_AYAHS} آية.\n` +
+          `• الآيات التي سمّعتها بالصوت: ${totalRecitedAyahs} آية.\n` +
+          `• الآيات التي راجعتها وثبّتّها: ${totalReviewedAyahs} آية.\n` +
+          `• نسبة التقدم الإجمالية المحسوبة: ${overallProgressPercent}%.\n` +
+          `• السورة المفتوحة حالياً (${surahMeta.name}): حفظت منها ${surahMemCount} من ${surahMeta.ayahCount} آية.\n` +
+          `• السور المستحقة للمراجعة اليوم: ${dueReviewsCount} سورة.\n\n` +
+          `التوصية العملية: استمر في التسميع الصوتي المباشر ليُحسب حفظك تلقائياً، ثم انتقل إلى تبويب «مراجعة» لتثبيت الآيات.`,
+        actionSurah: activeSurah,
+        actionLabel: `مراجعة سورة ${surahMeta.name}`,
       });
       return;
     }

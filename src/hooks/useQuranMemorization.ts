@@ -96,6 +96,8 @@ function lsSet(key: string, value: unknown): void {
 
 export function useQuranMemorization(userId: string) {
   const [memorizedAyahs, setMemorizedAyahsRaw] = useState<MemorizedMap>({});
+  const [recitedAyahs, setRecitedAyahsRaw] = useState<MemorizedMap>({});
+  const [reviewedAyahs, setReviewedAyahsRaw] = useState<MemorizedMap>({});
   const [reviewSchedule, setReviewScheduleRaw] = useState<ReviewScheduleMap>({});
   const [plan, setPlanRaw] = useState<DailyMemoPlan>(DEFAULT_PLAN);
   const [isReady, setIsReady] = useState(false);
@@ -103,6 +105,8 @@ export function useQuranMemorization(userId: string) {
   const keys = useMemo(
     () => ({
       memorized: `tawazon_${userId}_quran_memorized_v1`,
+      recited: `tawazon_${userId}_quran_recited_v1`,
+      reviewed: `tawazon_${userId}_quran_reviewed_v1`,
       reviews: `tawazon_${userId}_quran_reviews_v1`,
       plan: `tawazon_${userId}_quran_plan_v1`,
     }),
@@ -137,6 +141,8 @@ export function useQuranMemorization(userId: string) {
     setIsReady(false);
 
     let loadedMem = lsGet<MemorizedMap>(keys.memorized, {});
+    const loadedRecited = lsGet<MemorizedMap>(keys.recited, {});
+    const loadedReviewed = lsGet<MemorizedMap>(keys.reviewed, {});
     let loadedRev = lsGet<ReviewScheduleMap>(keys.reviews, {});
     let loadedPlan = normalizePlanForToday(lsGet<DailyMemoPlan>(keys.plan, DEFAULT_PLAN));
 
@@ -149,6 +155,8 @@ export function useQuranMemorization(userId: string) {
       );
 
     setMemorizedAyahsRaw(loadedMem);
+    setRecitedAyahsRaw(loadedRecited);
+    setReviewedAyahsRaw(loadedReviewed);
     setReviewScheduleRaw(loadedRev);
     setPlanRaw(loadedPlan);
     setIsReady(true);
@@ -194,6 +202,14 @@ export function useQuranMemorization(userId: string) {
             setMemorizedAyahsRaw(d.quranMemorized);
             lsSet(keys.memorized, d.quranMemorized);
           }
+          if (d.quranRecited && typeof d.quranRecited === "object") {
+            setRecitedAyahsRaw(d.quranRecited);
+            lsSet(keys.recited, d.quranRecited);
+          }
+          if (d.quranReviewed && typeof d.quranReviewed === "object") {
+            setReviewedAyahsRaw(d.quranReviewed);
+            lsSet(keys.reviewed, d.quranReviewed);
+          }
           if (d.quranReviews && typeof d.quranReviews === "object") {
             setReviewScheduleRaw(d.quranReviews);
             lsSet(keys.reviews, d.quranReviews);
@@ -231,6 +247,28 @@ export function useQuranMemorization(userId: string) {
       });
     },
     [persist, keys.memorized]
+  );
+
+  const updateRecited = useCallback(
+    (updater: (prev: MemorizedMap) => MemorizedMap) => {
+      setRecitedAyahsRaw((prev) => {
+        const next = updater(prev);
+        if (readyRef.current) persist("quranRecited", keys.recited, next);
+        return next;
+      });
+    },
+    [persist, keys.recited]
+  );
+
+  const updateReviewed = useCallback(
+    (updater: (prev: MemorizedMap) => MemorizedMap) => {
+      setReviewedAyahsRaw((prev) => {
+        const next = updater(prev);
+        if (readyRef.current) persist("quranReviewed", keys.reviewed, next);
+        return next;
+      });
+    },
+    [persist, keys.reviewed]
   );
 
   const updateReviews = useCallback(
@@ -403,6 +441,68 @@ export function useQuranMemorization(userId: string) {
     [updateReviews, updatePlan]
   );
 
+  const recordRecitedAyah = useCallback(
+    (surahNumber: number, ayahNumber: number) => {
+      const today = getTodayISO();
+      const yesterday = getYesterdayISO();
+
+      updateRecited((prev) => {
+        const set = new Set(prev[surahNumber] || []);
+        if (set.has(ayahNumber)) return prev;
+        set.add(ayahNumber);
+        return {
+          ...prev,
+          [surahNumber]: Array.from(set).sort((a, b) => a - b),
+        };
+      });
+
+      let newlyMemorized = false;
+      updateMemorized((prev) => {
+        const set = new Set(prev[surahNumber] || []);
+        if (set.has(ayahNumber)) return prev;
+        newlyMemorized = true;
+        set.add(ayahNumber);
+        return {
+          ...prev,
+          [surahNumber]: Array.from(set).sort((a, b) => a - b),
+        };
+      });
+
+      updatePlan((prev) => {
+        const isNewDayActivity = prev.lastActiveDate !== today;
+        const nextStreak = isNewDayActivity
+          ? prev.lastActiveDate === yesterday
+            ? prev.streak + 1
+            : 1
+          : Math.max(1, prev.streak);
+        return {
+          ...prev,
+          todayMemorizedCount: newlyMemorized
+            ? prev.todayMemorizedCount + 1
+            : prev.todayMemorizedCount,
+          lastActiveDate: today,
+          streak: nextStreak,
+        };
+      });
+    },
+    [updateRecited, updateMemorized, updatePlan]
+  );
+
+  const recordReviewedAyahs = useCallback(
+    (surahNumber: number, ayahNumbers: number[]) => {
+      if (ayahNumbers.length === 0) return;
+      updateReviewed((prev) => {
+        const set = new Set(prev[surahNumber] || []);
+        for (const a of ayahNumbers) set.add(a);
+        return {
+          ...prev,
+          [surahNumber]: Array.from(set).sort((a, b) => a - b),
+        };
+      });
+    },
+    [updateReviewed]
+  );
+
   const setActivePosition = useCallback(
     (surahNumber: number, ayahNumber = 1) => {
       updatePlan((prev) => ({
@@ -437,15 +537,28 @@ export function useQuranMemorization(userId: string) {
 
   const stats = useMemo(() => {
     let totalMemorizedAyahs = 0;
+    let totalRecitedAyahs = 0;
+    let totalReviewedAyahs = 0;
     let completedSurahsCount = 0;
     let inProgressSurahsCount = 0;
 
     for (const s of SURAHS) {
       const count = (memorizedAyahs[s.number] || []).length;
       totalMemorizedAyahs += count;
+      totalRecitedAyahs += (recitedAyahs[s.number] || []).length;
+      totalReviewedAyahs += (reviewedAyahs[s.number] || []).length;
       if (count >= s.ayahCount) completedSurahsCount++;
       else if (count > 0) inProgressSurahsCount++;
     }
+
+    const totalQuranAyahs = 6236;
+    const memorizedRatio = totalMemorizedAyahs / totalQuranAyahs;
+    const recitedRatio = totalRecitedAyahs / totalQuranAyahs;
+    const reviewedRatio = totalReviewedAyahs / totalQuranAyahs;
+    const overallProgressPercent = Math.min(
+      100,
+      Number(((memorizedRatio * 0.5 + recitedRatio * 0.3 + reviewedRatio * 0.2) * 100).toFixed(2))
+    );
 
     const today = getTodayISO();
     const dueReviews = Object.entries(reviewSchedule)
@@ -458,15 +571,20 @@ export function useQuranMemorization(userId: string) {
 
     return {
       totalMemorizedAyahs,
+      totalRecitedAyahs,
+      totalReviewedAyahs,
+      overallProgressPercent,
       completedSurahsCount,
       inProgressSurahsCount,
       dueReviews,
     };
-  }, [memorizedAyahs, reviewSchedule]);
+  }, [memorizedAyahs, recitedAyahs, reviewedAyahs, reviewSchedule]);
 
   return {
     isReady,
     memorizedAyahs,
+    recitedAyahs,
+    reviewedAyahs,
     reviewSchedule,
     plan,
     stats,
@@ -474,6 +592,8 @@ export function useQuranMemorization(userId: string) {
     markRangeMemorized,
     markSurahMemorized,
     recordReview,
+    recordRecitedAyah,
+    recordReviewedAyahs,
     setActivePosition,
     setDailyTarget,
     setReciterId,

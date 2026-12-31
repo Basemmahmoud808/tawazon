@@ -39,7 +39,7 @@ export default function App() {
     } catch {}
     return "home";
   });
-  const [memorizerMode, setMemorizerMode] = useState<"memorize" | "recite" | "test">("memorize");
+  const [memorizerMode, setMemorizerMode] = useState<"memorize" | "recite" | "test" | "review">("memorize");
   const isAdmin = useAdminGuard();
 
   // ── Quran Memorization Data & Actions ──────────────────────────────────────
@@ -52,6 +52,8 @@ export default function App() {
     markRangeMemorized,
     markSurahMemorized,
     recordReview,
+    recordRecitedAyah,
+    recordReviewedAyahs,
     setActivePosition,
     setDailyTarget,
     setReciterId,
@@ -59,7 +61,7 @@ export default function App() {
   } = useQuranMemorization(userId);
 
   const handleOpenSurah = useCallback(
-    (surahNumber: number, mode: "memorize" | "recite" | "test" = "memorize") => {
+    (surahNumber: number, mode: "memorize" | "recite" | "test" | "review" = "memorize") => {
       setActivePosition(surahNumber, 1);
       setMemorizerMode(mode);
       setActiveTab("memorizer");
@@ -443,12 +445,17 @@ export default function App() {
               initialMode={memorizerMode}
               reciterId={plan.reciterId}
               memorizedAyahs={memorizedAyahs[plan.activeSurah] || []}
+              recitedAyahsCount={stats.totalRecitedAyahs}
+              reviewedAyahsCount={stats.totalReviewedAyahs}
+              overallProgressPercent={stats.overallProgressPercent}
               onSelectSurah={(num) => setActivePosition(num, 1)}
               onChangeReciter={setReciterId}
               onToggleAyah={toggleAyahMemorized}
               onMarkRange={markRangeMemorized}
               onMarkSurah={markSurahMemorized}
               onRecordReview={recordReview}
+              onRecordRecitedAyah={recordRecitedAyah}
+              onRecordReviewedAyahs={recordReviewedAyahs}
             />
           </div>
         )}
@@ -525,6 +532,9 @@ export default function App() {
         activeSurah={plan.activeSurah}
         memorizedAyahs={memorizedAyahs}
         totalMemorizedAyahs={stats.totalMemorizedAyahs}
+        totalRecitedAyahs={stats.totalRecitedAyahs}
+        totalReviewedAyahs={stats.totalReviewedAyahs}
+        overallProgressPercent={stats.overallProgressPercent}
         dueReviewsCount={stats.dueReviews.length}
         onOpenSurah={handleOpenSurah}
         onSetDailyTarget={setDailyTarget}

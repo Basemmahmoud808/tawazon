@@ -4,33 +4,15 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
-  FileText,
-  Image as ImageIcon,
   Headphones,
-  Sparkles,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import { SURAHS } from "../data/surahs";
-
-interface PageAyah {
-  numberInSurah: number;
-  text: string;
-  surahNumber: number;
-  surahName: string;
-  tafsir?: string;
-}
 
 interface MushafReaderProps {
   onOpenSurahToMemorize: (surahNumber: number) => void;
 }
 
 const BOOKMARK_STORAGE_KEY = "tawazon_mushaf_bookmark_page_v1";
-const pageCache = new Map<number, PageAyah[]>();
-
-function toArabicDigits(n: number): string {
-  return n.toString().replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
-}
 
 export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemorize }) => {
   const [page, setPage] = useState<number>(() => {
@@ -49,11 +31,6 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
     }
   });
 
-  const [viewMode, setViewMode] = useState<"text" | "image">("text");
-  const [showTafsir, setShowTafsir] = useState(false);
-  const [fontSize, setFontSize] = useState(24);
-  const [pageAyahs, setPageAyahs] = useState<PageAyah[]>([]);
-  const [loading, setLoading] = useState(true);
   const [pageInput, setPageInput] = useState("1");
 
   useEffect(() => {
@@ -69,47 +46,6 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
     }
     return match;
   }, [page]);
-
-  // Fetch Uthmani text + Al-Muyassar Tafsir for current page
-  useEffect(() => {
-    if (viewMode !== "text") return;
-    const cached = pageCache.get(page);
-    if (cached) {
-      setPageAyahs(cached);
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-
-    Promise.all([
-      fetch(`https://api.alquran.cloud/v1/page/${page}/quran-uthmani`).then((r) => r.json()),
-      fetch(`https://api.alquran.cloud/v1/page/${page}/ar.muyassar`).then((r) => r.json()),
-    ])
-      .then(([uthmaniJson, tafsirJson]) => {
-        if (cancelled) return;
-        const uAyahs = uthmaniJson?.data?.ayahs || [];
-        const tAyahs = tafsirJson?.data?.ayahs || [];
-        const merged: PageAyah[] = uAyahs.map((a: any, idx: number) => ({
-          numberInSurah: a.numberInSurah,
-          text: a.text,
-          surahNumber: a.surah?.number || currentSurah.number,
-          surahName: a.surah?.name || currentSurah.name,
-          tafsir: tAyahs[idx]?.text || "",
-        }));
-        pageCache.set(page, merged);
-        setPageAyahs(merged);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [page, viewMode, currentSurah.number, currentSurah.name]);
 
   const handleBookmark = () => {
     try {
@@ -143,7 +79,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--brand)", fontWeight: "800", fontSize: "18px", fontFamily: "Thmanyah Serif Display, serif" }}>
               <BookOpen size={20} />
-              <span>المصحف الشريف</span>
+              <span>مصحف المدينة المنورة</span>
             </div>
 
             <select
@@ -194,20 +130,6 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
 
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
             <button
-              onClick={() => setViewMode("text")}
-              style={toggleBtnStyle(viewMode === "text")}
-            >
-              <FileText size={14} />
-              <span>نص عثماني</span>
-            </button>
-            <button
-              onClick={() => setViewMode("image")}
-              style={toggleBtnStyle(viewMode === "image")}
-            >
-              <ImageIcon size={14} />
-              <span>صفحة مصحف المدينة</span>
-            </button>
-            <button
               onClick={handleBookmark}
               style={{
                 ...pillBtnStyle,
@@ -233,36 +155,9 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
             </button>
           </div>
         </div>
-
-        {viewMode === "text" && (
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", paddingTop: "10px", borderTop: "1px solid var(--bg-accent)" }}>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <button onClick={() => setFontSize((s) => Math.max(18, s - 2))} style={pillBtnStyle} title="تصغير الخط">
-                <ZoomOut size={14} />
-              </button>
-              <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-muted)" }}>حجم الخط: {fontSize}</span>
-              <button onClick={() => setFontSize((s) => Math.min(34, s + 2))} style={pillBtnStyle} title="تكبير الخط">
-                <ZoomIn size={14} />
-              </button>
-            </div>
-
-            <button
-              onClick={() => setShowTafsir((v) => !v)}
-              style={{
-                ...pillBtnStyle,
-                borderColor: showTafsir ? "var(--gold)" : "var(--bg-accent)",
-                backgroundColor: showTafsir ? "var(--gold-light)" : "var(--bg-primary)",
-                color: showTafsir ? "var(--gold)" : "var(--text-main)",
-              }}
-            >
-              <Sparkles size={14} />
-              <span>{showTafsir ? "إخفاء التفسير الميسر" : "إظهار التفسير الميسر"}</span>
-            </button>
-          </div>
-        )}
       </div>
 
-      {/* ── Page Content ── */}
+      {/* ── Madinah Mushaf Page Image ── */}
       <div
         className="card"
         style={{
@@ -273,105 +168,23 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
           boxShadow: "var(--shadow-card)",
         }}
       >
-        {viewMode === "image" ? (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
-            <img
-              src={`https://cdn.jsdelivr.net/gh/GovarJabbar/Quran-PNG@master/${String(page).padStart(3, "0")}.png`}
-              alt={`مصحف المدينة صفحة ${page}`}
-              onError={(e: any) => {
-                e.target.onerror = null;
-                e.target.src = `https://everyayah.com/data/quranpages/page${String(page).padStart(3, "0")}.png`;
-              }}
-              style={{
-                maxWidth: "100%",
-                maxHeight: "760px",
-                borderRadius: "12px",
-                boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
-              }}
-            />
-          </div>
-        ) : loading ? (
-          <div style={{ textAlign: "center", padding: "48px 16px", color: "var(--brand)", fontWeight: "700" }}>
-            جاري تحميل الصفحة {page}...
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div
-              style={{
-                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
-                fontSize: `${fontSize}px`,
-                lineHeight: "2.25",
-                color: "var(--text-main)",
-                textAlign: "justify",
-                direction: "rtl",
-              }}
-            >
-              {pageAyahs.map((a, idx) => {
-                const isNewSurah = idx === 0 || pageAyahs[idx - 1].surahNumber !== a.surahNumber;
-                return (
-                  <React.Fragment key={`${a.surahNumber}_${a.numberInSurah}`}>
-                    {isNewSurah && a.numberInSurah === 1 && (
-                      <div
-                        style={{
-                          textAlign: "center",
-                          margin: "14px 0 10px",
-                          padding: "10px",
-                          borderRadius: "12px",
-                          backgroundColor: "var(--brand-light)",
-                          color: "var(--brand)",
-                          fontSize: "20px",
-                          fontWeight: "800",
-                        }}
-                      >
-                        {a.surahName}
-                      </div>
-                    )}
-                    <span>
-                      {a.text}{" "}
-                      <span style={{ color: "var(--gold)", fontSize: `${Math.max(15, fontSize - 4)}px` }}>
-                        ﴿{toArabicDigits(a.numberInSurah)}﴾
-                      </span>{" "}
-                    </span>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-
-            {showTafsir && (
-              <div
-                style={{
-                  marginTop: "14px",
-                  paddingTop: "16px",
-                  borderTop: "1px solid var(--bg-accent)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
-                <h4 style={{ margin: 0, color: "var(--gold)", fontSize: "15px", fontWeight: "800" }}>
-                  التفسير الميسر لآيات الصفحة:
-                </h4>
-                {pageAyahs.map((a) => (
-                  <div
-                    key={`t_${a.surahNumber}_${a.numberInSurah}`}
-                    style={{
-                      padding: "10px 14px",
-                      borderRadius: "12px",
-                      backgroundColor: "var(--bg-primary)",
-                      fontSize: "13px",
-                      lineHeight: "1.8",
-                    }}
-                  >
-                    <strong style={{ color: "var(--brand)" }}>
-                      ({a.surahName} - آية {a.numberInSurah}):{" "}
-                    </strong>
-                    <span>{a.tafsir}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
+          <img
+            src={`https://cdn.jsdelivr.net/gh/GovarJabbar/Quran-PNG@master/${String(page).padStart(3, "0")}.png`}
+            alt={`مصحف المدينة صفحة ${page}`}
+            onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
+              const target = e.currentTarget;
+              target.onerror = null;
+              target.src = `https://everyayah.com/data/quranpages/page${String(page).padStart(3, "0")}.png`;
+            }}
+            style={{
+              maxWidth: "100%",
+              maxHeight: "760px",
+              borderRadius: "12px",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
+            }}
+          />
+        </div>
 
         {/* Bottom Page Navigation */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "22px", paddingTop: "16px", borderTop: "1px solid var(--bg-accent)" }}>
@@ -427,19 +240,3 @@ const pillBtnStyle: React.CSSProperties = {
   fontWeight: "700",
   cursor: "pointer",
 };
-
-const toggleBtnStyle = (active: boolean): React.CSSProperties => ({
-  display: "flex",
-  alignItems: "center",
-  gap: "6px",
-  padding: "7px 12px",
-  borderRadius: "10px",
-  borderWidth: "1px",
-  borderStyle: "solid",
-  borderColor: active ? "var(--brand)" : "var(--bg-accent)",
-  backgroundColor: active ? "var(--brand)" : "var(--bg-primary)",
-  color: active ? "#fff" : "var(--text-main)",
-  fontSize: "12px",
-  fontWeight: "700",
-  cursor: "pointer",
-});

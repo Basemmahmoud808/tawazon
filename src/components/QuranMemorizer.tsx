@@ -37,18 +37,23 @@ interface AyahItem {
 
 interface QuranMemorizerProps {
   surahNumber: number;
-  initialMode?: "memorize" | "recite" | "test";
+  initialMode?: "memorize" | "recite" | "test" | "review";
   reciterId: string;
   memorizedAyahs: number[];
+  recitedAyahsCount?: number;
+  reviewedAyahsCount?: number;
+  overallProgressPercent?: number;
   onSelectSurah: (surahNumber: number) => void;
   onChangeReciter: (reciterId: string) => void;
   onToggleAyah: (surahNumber: number, ayahNumber: number) => void;
   onMarkRange: (surahNumber: number, fromAyah: number, toAyah: number, memorized: boolean) => void;
   onMarkSurah: (surahNumber: number, memorized: boolean) => void;
   onRecordReview: (surahNumber: number, quality: "mastered" | "needs_practice") => void;
+  onRecordRecitedAyah?: (surahNumber: number, ayahNumber: number) => void;
+  onRecordReviewedAyahs?: (surahNumber: number, ayahNumbers: number[]) => void;
 }
 
-type StudioMode = "memorize" | "recite" | "test";
+type StudioMode = "memorize" | "recite" | "test" | "review";
 
 const surahCache = new Map<string, AyahItem[]>();
 
@@ -95,16 +100,24 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
   initialMode = "memorize",
   reciterId,
   memorizedAyahs,
+  recitedAyahsCount = 0,
+  reviewedAyahsCount = 0,
+  overallProgressPercent = 0,
   onSelectSurah,
   onChangeReciter,
   onToggleAyah,
   onMarkRange,
   onMarkSurah,
   onRecordReview,
+  onRecordRecitedAyah,
+  onRecordReviewedAyahs,
 }) => {
   const surahMeta = useMemo(() => getSurahByNumber(surahNumber), [surahNumber]);
 
   const [mode, setMode] = useState<StudioMode>(initialMode);
+  const [reviewHideText, setReviewHideText] = useState(true);
+  const [revealedReviewAyahs, setRevealedReviewAyahs] = useState<Record<number, boolean>>({});
+  const [reviewFeedback, setReviewFeedback] = useState("");
   const [showTafsir, setShowTafsir] = useState(false);
   const [showSurahPicker, setShowSurahPicker] = useState(false);
   const [showRepeatSettings, setShowRepeatSettings] = useState(false);
@@ -404,6 +417,25 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     }
   }, [alignment.currentIndex, mode, isListening]);
 
+  // Automatically record recited & memorized ayahs as the user completes each ayah by voice
+  const autoRecordedAyahsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (mode !== "recite" || !onRecordRecitedAyah || reciteAyahs.length === 0) return;
+    for (const a of reciteAyahs) {
+      const words = tokenizedByAyah[a.numberInSurah] || [];
+      if (words.length === 0) continue;
+      const offset = ayahWordOffsets[a.numberInSurah] ?? 0;
+      const ayahEndIndex = offset + words.length;
+      if (alignment.currentIndex >= ayahEndIndex) {
+        const key = `${surahNumber}_${a.numberInSurah}`;
+        if (!autoRecordedAyahsRef.current.has(key)) {
+          autoRecordedAyahsRef.current.add(key);
+          onRecordRecitedAyah(surahNumber, a.numberInSurah);
+        }
+      }
+    }
+  }, [alignment.currentIndex, ayahWordOffsets, mode, onRecordRecitedAyah, reciteAyahs, surahNumber, tokenizedByAyah]);
+
   // Auto-speak correction when a mistake is confirmed in final transcript
   useEffect(() => {
     if (!autoSpeakCorrection || mode !== "recite" || !spokenTranscript.trim()) return;
@@ -627,13 +659,52 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
           </div>
         )}
 
-        {/* Clear 3-Mode Tabs */}
+        {/* Automatic Progress Summary Strip */}
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
             gap: "10px",
-            marginTop: "18px",
+            marginTop: "14px",
+            padding: "12px 14px",
+            borderRadius: "14px",
+            backgroundColor: "var(--bg-primary)",
+            border: "1px solid var(--bg-accent)",
+          }}
+        >
+          <div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>المحفوظ بالسورة</div>
+            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--brand)" }}>
+              {memorizedAyahs.length} / {surahMeta.ayahCount} آية
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>المُسمَّع بالصوت</div>
+            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--brand)" }}>
+              {recitedAyahsCount} آية
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>المُراجَع</div>
+            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--gold)" }}>
+              {reviewedAyahsCount} آية
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>التقدم الإجمالي</div>
+            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--brand)" }}>
+              {overallProgressPercent}%
+            </div>
+          </div>
+        </div>
+
+        {/* Clear 4-Mode Tabs */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+            gap: "10px",
+            marginTop: "14px",
           }}
         >
           {[
@@ -654,6 +725,12 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               title: "اختبار الإكمال",
               desc: "اختر الآية التالية لتثبيت الحفظ",
               Icon: CheckSquare,
+            },
+            {
+              id: "review",
+              title: "مراجعة",
+              desc: "مراجعة المحفوظ وتثبيته بالتكرار المتباعد",
+              Icon: RotateCcw,
             },
           ].map(({ id, title, desc, Icon }) => {
             const active = mode === id;
@@ -1383,6 +1460,202 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               )}
             </div>
           )}
+        </div>
+      ) : mode === "review" ? (
+        /* ═══════════════════════════════════════════════════════════════════════
+           MODE 4: SPACED-REPETITION REVIEW MODE
+           ═══════════════════════════════════════════════════════════════════════ */
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div className="card" style={surfaceCardStyle}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "800", color: "var(--brand)" }}>
+                  مراجعة سورة {surahMeta.name}
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--text-muted)" }}>
+                  {memorizedAyahs.length > 0
+                    ? `لديك ${memorizedAyahs.length} آية محفوظة في هذه السورة. راجعها ثم أكد إتقانك ليُحسب تقدمك تلقائياً.`
+                    : `لم تحدد آيات محفوظة في سورة ${surahMeta.name} بعد؛ يمكنك مراجعة آيات النطاق المحدد (${rangeStart}–${rangeEnd}).`}
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <button
+                  onClick={() => {
+                    setReviewHideText((v) => !v);
+                    setRevealedReviewAyahs({});
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "9px 14px",
+                    borderRadius: "12px",
+                    border: "1px solid var(--bg-accent)",
+                    backgroundColor: "var(--bg-primary)",
+                    color: "var(--text-main)",
+                    fontSize: "12px",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                  }}
+                >
+                  {reviewHideText ? <Eye size={15} /> : <EyeOff size={15} />}
+                  <span>{reviewHideText ? "إظهار جميع الآيات" : "إخفاء الآيات للاختبار"}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    const targetNums =
+                      memorizedAyahs.length > 0
+                        ? memorizedAyahs
+                        : ayahs
+                            .filter((a) => a.numberInSurah >= rangeStart && a.numberInSurah <= rangeEnd)
+                            .map((a) => a.numberInSurah);
+                    onRecordReview(surahNumber, "mastered");
+                    onRecordReviewedAyahs?.(surahNumber, targetNums);
+                    setReviewFeedback(`تم تسجيل مراجعة ${targetNums.length} آية بنجاح وتحديث جدول التكرار المتباعد.`);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "9px 16px",
+                    borderRadius: "12px",
+                    border: "none",
+                    backgroundColor: "var(--brand)",
+                    color: "#fff",
+                    fontSize: "12px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                  }}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>تمت المراجعة بإتقان</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onRecordReview(surahNumber, "needs_practice");
+                    setReviewFeedback("تمت جدولة المراجعة ليوم غد لتثبيت الآيات أكثر.");
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "9px 14px",
+                    borderRadius: "12px",
+                    border: "1px solid var(--gold)",
+                    backgroundColor: "var(--gold-light)",
+                    color: "var(--gold)",
+                    fontSize: "12px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                  }}
+                >
+                  <RotateCcw size={15} />
+                  <span>تحتاج تثبيت</span>
+                </button>
+              </div>
+            </div>
+
+            {reviewFeedback && (
+              <div
+                style={{
+                  marginTop: "12px",
+                  padding: "10px 14px",
+                  borderRadius: "12px",
+                  backgroundColor: "var(--brand-light)",
+                  color: "var(--brand)",
+                  fontSize: "13px",
+                  fontWeight: "700",
+                }}
+              >
+                {reviewFeedback}
+              </div>
+            )}
+          </div>
+
+          <div className="card" style={{ ...surfaceCardStyle, display: "flex", flexDirection: "column", gap: "10px" }}>
+            {(memorizedAyahs.length > 0
+              ? ayahs.filter((a) => memorizedAyahs.includes(a.numberInSurah))
+              : ayahs.filter((a) => a.numberInSurah >= rangeStart && a.numberInSurah <= rangeEnd)
+            ).map((ayah) => {
+              const hidden = reviewHideText && !revealedReviewAyahs[ayah.numberInSurah];
+              return (
+                <div
+                  key={`rev_${ayah.numberInSurah}`}
+                  style={{
+                    padding: "14px 16px",
+                    borderRadius: "14px",
+                    backgroundColor: "var(--bg-primary)",
+                    border: "1px solid var(--bg-accent)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                    <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--gold)" }}>
+                      الآية {toArabicDigits(ayah.numberInSurah)}
+                    </span>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      {reviewHideText && (
+                        <button
+                          onClick={() =>
+                            setRevealedReviewAyahs((prev) => ({
+                              ...prev,
+                              [ayah.numberInSurah]: !prev[ayah.numberInSurah],
+                            }))
+                          }
+                          style={{
+                            padding: "5px 10px",
+                            borderRadius: "8px",
+                            border: "1px solid var(--bg-accent)",
+                            backgroundColor: "var(--bg-card)",
+                            color: "var(--text-main)",
+                            fontSize: "11px",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {hidden ? "إظهار الآية" : "إخفاء"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => playAyah(ayah.numberInSurah)}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          padding: "5px 10px",
+                          borderRadius: "8px",
+                          border: "1px solid var(--brand)",
+                          backgroundColor: "var(--brand-light)",
+                          color: "var(--brand)",
+                          fontSize: "11px",
+                          fontWeight: "700",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Volume2 size={13} />
+                        <span>استماع</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
+                      fontSize: "23px",
+                      lineHeight: "2.1",
+                      color: hidden ? "transparent" : "var(--text-main)",
+                      textShadow: hidden ? "0 0 14px rgba(17, 91, 61, 0.35)" : "none",
+                      userSelect: hidden ? "none" : "text",
+                      transition: "all 0.2s ease",
+                    }}
+                  >
+                    {stripBismillahFromFirstAyah(ayah.text, surahNumber)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : (
         /* ═══════════════════════════════════════════════════════════════════════
