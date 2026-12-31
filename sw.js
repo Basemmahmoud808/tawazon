@@ -3,7 +3,7 @@
    يتيح العمل بدون إنترنت ويخزن الموارد الأساسية في الـ Cache
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const CACHE_NAME = "tawazon-v4";
+const CACHE_NAME = "tawazon-v6";
 
 const CORE_ASSETS = [
   "/",
@@ -42,18 +42,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.protocol !== "http:" && url.protocol !== "https:") return;
 
-  if (
-    url.hostname.includes("firebaseapp.com") ||
-    url.hostname.includes("firebaseio.com") ||
-    url.hostname.includes("googleapis.com") ||
-    url.hostname.includes("google.com") ||
-    url.hostname.includes("gstatic.com") ||
-    url.hostname.includes("ipify.org") ||
-    url.hostname.includes("ipapi.co") ||
-    url.hostname.includes("aladhan.com") ||
-    url.hostname.includes("alquran.cloud") ||
-    url.hostname.includes("framerusercontent.com")
-  ) {
+  // Never intercept cross-origin requests (Firebase, AlQuran Cloud, jsDelivr, HuggingFace, fonts, etc.)
+  if (url.origin !== self.location.origin) {
     return;
   }
 
