@@ -8,7 +8,6 @@ import {
   Flame,
   RefreshCw,
   Check,
-  Compass,
   Sparkles,
   ArrowLeft,
 } from "lucide-react";
@@ -59,13 +58,6 @@ const QURAN_INSPIRATIONS = [
     ayah: "اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ",
     surah: "سورة العلق - الآية 1",
   },
-];
-
-const RECOMMENDED_START = [
-  { number: 1, label: "سورة الفاتحة", desc: "7 آيات — أم الكتاب" },
-  { number: 78, label: "سورة النبأ", desc: "40 آية — بداية جزء عمّ" },
-  { number: 67, label: "سورة الملك", desc: "30 آية — المنجية" },
-  { number: 18, label: "سورة الكهف", desc: "110 آيات — نور الجمعة" },
 ];
 
 export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
@@ -371,97 +363,59 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
           )}
         </div>
 
-        {/* Recommended Surahs + Inspiration */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-          <div
-            className="card"
-            style={{
-              padding: "20px",
-              borderRadius: "20px",
-              backgroundColor: "var(--bg-card)",
-              border: "1px solid var(--bg-accent)",
-              boxShadow: "var(--shadow-card)",
-            }}
-          >
-            <h3 style={{ margin: "0 0 12px", fontSize: "17px", color: "var(--brand)", fontWeight: "800", display: "flex", alignItems: "center", gap: "8px" }}>
-              <Compass size={17} />
-              <span>مسارات مقترحة للبدء</span>
-            </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              {RECOMMENDED_START.map((rec) => (
-                <button
-                  key={rec.number}
-                  onClick={() => onOpenSurah(rec.number, "memorize")}
-                  style={{
-                    padding: "12px",
-                    borderRadius: "14px",
-                    border: "1px solid var(--bg-accent)",
-                    backgroundColor: "var(--bg-primary)",
-                    textAlign: "right",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div style={{ fontWeight: "800", fontSize: "14px", color: "var(--brand)" }}>
-                    {rec.label}
-                  </div>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "3px" }}>
-                    {rec.desc}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div
-            className="card"
-            style={{
-              padding: "20px",
-              borderRadius: "20px",
-              backgroundColor: "var(--gold-light)",
-              border: "1px solid var(--gold-mid)",
-              textAlign: "center",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-              <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--gold)", display: "flex", alignItems: "center", gap: "6px" }}>
-                <Sparkles size={14} />
-                <span>آية في فضل القرآن</span>
-              </span>
-              <button
-                onClick={() => setAyahIdx((i) => (i + 1) % QURAN_INSPIRATIONS.length)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  background: "transparent",
-                  border: "1px solid var(--gold)",
-                  borderRadius: "10px",
-                  padding: "3px 10px",
-                  fontSize: "11px",
-                  color: "var(--gold)",
-                  fontWeight: "700",
-                  cursor: "pointer",
-                }}
-              >
-                <RefreshCw size={12} />
-                <span>آية أخرى</span>
-              </button>
-            </div>
-            <p
+        {/* Inspiration Card */}
+        <div
+          className="card"
+          style={{
+            padding: "20px",
+            borderRadius: "20px",
+            backgroundColor: "var(--gold-light)",
+            border: "1px solid var(--gold-mid)",
+            textAlign: "center",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+            <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--gold)", display: "flex", alignItems: "center", gap: "6px" }}>
+              <Sparkles size={14} />
+              <span>آية في فضل القرآن</span>
+            </span>
+            <button
+              onClick={() => setAyahIdx((i) => (i + 1) % QURAN_INSPIRATIONS.length)}
               style={{
-                fontFamily: "Thmanyah Serif Display, serif",
-                fontSize: "18px",
-                lineHeight: "1.9",
-                color: "var(--text-main)",
-                margin: "8px 0",
+                display: "flex",
+                alignItems: "center",
+                gap: "4px",
+                background: "transparent",
+                border: "1px solid var(--gold)",
+                borderRadius: "10px",
+                padding: "3px 10px",
+                fontSize: "11px",
+                color: "var(--gold)",
+                fontWeight: "700",
+                cursor: "pointer",
               }}
             >
-              ﴿ {currentInsp.ayah} ﴾
-            </p>
-            <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: "700" }}>
-              {currentInsp.surah}
-            </span>
+              <RefreshCw size={12} />
+              <span>آية أخرى</span>
+            </button>
           </div>
+          <p
+            style={{
+              fontFamily: "Thmanyah Serif Display, serif",
+              fontSize: "18px",
+              lineHeight: "1.9",
+              color: "var(--text-main)",
+              margin: "8px 0",
+            }}
+          >
+            ﴿ {currentInsp.ayah} ﴾
+          </p>
+          <span style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: "700" }}>
+            {currentInsp.surah}
+          </span>
         </div>
       </div>
     </div>
