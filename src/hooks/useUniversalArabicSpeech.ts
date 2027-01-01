@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { auth } from "../firebase";
 import {
   getLocalWhisperState,
   subscribeLocalWhisper,
@@ -10,6 +11,16 @@ import {
 
 export const DEFAULT_GEMINI_LIVE_TOKEN_URL = "https://tawazon-iota.vercel.app/api/live-token";
 export const DEFAULT_VOICE_PROXY_URL = "https://tawazon-iota.vercel.app/api/transcribe";
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    if (auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      if (token) return { Authorization: `Bearer ${token}` };
+    }
+  } catch {}
+  return {};
+}
 
 export async function checkGeminiLiveReady(
   url: string = DEFAULT_GEMINI_LIVE_TOKEN_URL
@@ -332,11 +343,13 @@ export function useUniversalArabicSpeech(
         const promptHeader = encodeURIComponent(
           quranPromptRef.current || "تلاوة القرآن الكريم"
         );
+        const authHeaders = await getAuthHeaders();
         const res = await fetch(voiceProxyUrl, {
           method: "POST",
           headers: {
             "Content-Type": "audio/wav",
             "X-Quran-Prompt": promptHeader,
+            ...authHeaders,
           },
           body: wavBlob,
         });
@@ -564,9 +577,10 @@ export function useUniversalArabicSpeech(
     let wsUrl = "";
     let setup: Record<string, any> | null = null;
     try {
+      const authHeaders = await getAuthHeaders();
       const tokenRes = await fetch(liveTokenUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           vocabulary: customVocabularyRef.current.slice(0, 500),
         }),
