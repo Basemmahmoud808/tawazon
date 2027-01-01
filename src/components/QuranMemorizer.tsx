@@ -520,7 +520,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               display: "inline-flex",
               alignItems: "center",
               gap: "8px",
-              padding: "8px 14px",
+              padding: "7px 10px",
               borderRadius: "12px",
               border: "1px solid var(--brand)",
               backgroundColor: "var(--brand-light)",
@@ -530,11 +530,11 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             }}
           >
             <BookOpen size={18} style={{ flexShrink: 0 }} />
-            <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
-              <span style={{ fontWeight: "800", fontSize: "16px", fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif" }}>
+            <span style={{ display: "flex", flexDirection: "column", gap: "4px", lineHeight: 1.3 }}>
+              <span style={{ fontWeight: "800", fontSize: "15px", lineHeight: 1.4, fontFamily: "'Thmanyah Serif Display', 'Cairo', serif", whiteSpace: "nowrap" }}>
                 سورة {surahMeta.name}
               </span>
-              <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", fontFamily: "inherit" }}>
+              <span style={{ fontSize: "10px", lineHeight: 1.3, fontWeight: "700", color: "var(--text-muted)", fontFamily: "inherit", whiteSpace: "nowrap" }}>
                 {surahMeta.revelationType} • {surahMeta.ayahCount} آية • ج{surahMeta.juz}
               </span>
             </span>
@@ -684,7 +684,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
         <div data-tour="memorizer-modes" className="memorizer-mode-tabs">
           {[
             { id: "memorize", title: "استماع", Icon: Headphones },
-            { id: "recite", title: "تسميع صوتي", Icon: Mic },
+            { id: "recite", title: "تسميع", Icon: Mic },
             { id: "test", title: "اختبار", Icon: CheckSquare },
             { id: "review", title: "مراجعة", Icon: RotateCcw },
           ].map(({ id, title, Icon }) => {
