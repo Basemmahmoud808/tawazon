@@ -1519,3 +1519,37 @@ button, a, select, input {
     border-radius: 16px;
   }
 }
+
+/* ── Top Split Bar: Account (right) & Utilities (left) ──────────────────── */
+.top-split-bar {
+  width: 100%;
+  padding: 14px 24px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.top-split-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--bg-accent);
+  box-shadow: var(--shadow-card);
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .top-split-bar {
+    padding: 10px 12px 0;
+    gap: 8px;
+  }
+  .top-split-pill {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+}

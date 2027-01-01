@@ -257,8 +257,118 @@ export default function App() {
         }}
       />
 
+      {/* ── Top Split Bar: Account (right) & Utilities (left) ── */}
+      <div className="top-split-bar" data-tour="auth-bar">
+        {userId === "guest" ? (
+          <button
+            onClick={handleLogout}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "9px 18px",
+              minHeight: "44px",
+              borderRadius: "999px",
+              border: "none",
+              backgroundColor: "var(--brand)",
+              color: "#FFFFFF",
+              fontSize: "13px",
+              fontWeight: "700",
+              cursor: "pointer",
+              boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
+              whiteSpace: "nowrap",
+            }}
+            title="سجّل دخولك لحفظ تقدمك ومزامنته عبر أجهزتك"
+          >
+            <LogIn size={15} />
+            <span>تسجيل الدخول</span>
+          </button>
+        ) : (
+          <div className="top-split-pill" style={{ gap: "10px", padding: "6px 8px 6px 10px" }}>
+            <div style={{ ...userAvatarCircleMini, flexShrink: 0 }}>
+              {userName?.trim() ? userName.trim().charAt(0) : <User size={16} />}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "180px" }}>
+              <span style={{ fontSize: "13px", fontWeight: "800", color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {userName || "حافظ توازن"}
+              </span>
+              <span style={{ fontSize: "11px", color: "var(--brand)", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
+                <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "#22C55E", display: "inline-block" }} />
+                <span>حساب متزامن</span>
+              </span>
+            </div>
+            <button
+              onClick={handleLogout}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "6px 10px",
+                borderRadius: "999px",
+                border: "1px solid var(--bg-accent)",
+                backgroundColor: "var(--bg-primary)",
+                color: "var(--text-muted)",
+                fontSize: "11px",
+                fontWeight: "700",
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+              title="تسجيل الخروج"
+            >
+              <LogOut size={13} />
+              <span>خروج</span>
+            </button>
+          </div>
+        )}
+
+        <div className="top-split-pill">
+          <button
+            onClick={toggleNotifications}
+            style={{
+              ...cardHeaderIconBtnStyle,
+              borderColor: notificationsEnabled ? "var(--brand)" : "var(--bg-accent)",
+              backgroundColor: notificationsEnabled ? "var(--brand-light)" : "var(--bg-primary)",
+              color: notificationsEnabled ? "var(--brand)" : "var(--text-muted)",
+            }}
+            title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}
+          >
+            <Bell size={16} />
+          </button>
+          <button
+            onClick={toggleTheme}
+            style={{
+              ...cardHeaderIconBtnStyle,
+              backgroundColor: "var(--bg-primary)",
+            }}
+            title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
+          >
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button
+            onClick={() => setShowOnboarding(true)}
+            style={{
+              ...cardHeaderIconBtnStyle,
+              backgroundColor: "var(--bg-primary)",
+            }}
+            title="دليل الاستخدام"
+          >
+            <HelpCircle size={16} />
+          </button>
+          <button
+            onClick={() => setShowDeveloperModal(true)}
+            style={{
+              ...cardHeaderIconBtnStyle,
+              backgroundColor: "var(--bg-primary)",
+            }}
+            title="تواصل مع المطور"
+          >
+            <MessageSquare size={16} />
+          </button>
+        </div>
+      </div>
+
       {/* ── Brand Title ── */}
-      <div style={{ textAlign: "center", marginTop: "28px", marginBottom: "6px" }}>
+      <div style={{ textAlign: "center", marginTop: "6px", marginBottom: "6px" }}>
         <h1 className="logo-text" style={{ fontSize: "36px", color: "var(--brand)", fontFamily: "Thmanyah Serif Display, serif", fontWeight: "bold", letterSpacing: "-0.5px", margin: 0 }}>
           توازن
         </h1>
@@ -296,117 +406,6 @@ export default function App() {
           </button>
         )}
       </nav>
-
-      {/* ── Top Professional Account & Utility Bar ── */}
-      <div style={utilityBarContainerStyle}>
-        <div style={cardHeaderBarStyle} data-tour="auth-bar">
-          {userId === "guest" ? (
-            <button
-              onClick={handleLogout}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-                padding: "8px 16px",
-                borderRadius: "999px",
-                border: "none",
-                backgroundColor: "var(--brand)",
-                color: "#FFFFFF",
-                fontSize: "13px",
-                fontWeight: "700",
-                cursor: "pointer",
-                boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
-                whiteSpace: "nowrap",
-              }}
-              title="سجّل دخولك لحفظ تقدمك ومزامنته عبر أجهزتك"
-            >
-              <LogIn size={15} />
-              <span>تسجيل الدخول</span>
-            </button>
-          ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-              <div style={userAvatarCircleMini}>
-                {userName?.trim() ? userName.trim().charAt(0) : <User size={16} />}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                <span style={{ fontSize: "13px", fontWeight: "800", color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {userName || "حافظ توازن"}
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--brand)", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
-                  <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "#22C55E", display: "inline-block" }} />
-                  <span>حساب متزامن</span>
-                </span>
-              </div>
-              <button
-                onClick={handleLogout}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  padding: "6px 10px",
-                  borderRadius: "10px",
-                  border: "1px solid var(--bg-accent)",
-                  backgroundColor: "var(--bg-primary)",
-                  color: "var(--text-muted)",
-                  fontSize: "11px",
-                  fontWeight: "700",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                }}
-                title="تسجيل الخروج"
-              >
-                <LogOut size={13} />
-                <span>خروج</span>
-              </button>
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0 }}>
-            <button
-              onClick={toggleNotifications}
-              style={{
-                ...cardHeaderIconBtnStyle,
-                borderColor: notificationsEnabled ? "var(--brand)" : "var(--bg-accent)",
-                backgroundColor: notificationsEnabled ? "var(--brand-light)" : "var(--bg-primary)",
-                color: notificationsEnabled ? "var(--brand)" : "var(--text-muted)",
-              }}
-              title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}
-            >
-              <Bell size={16} />
-            </button>
-            <button
-              onClick={toggleTheme}
-              style={{
-                ...cardHeaderIconBtnStyle,
-                backgroundColor: "var(--bg-primary)",
-              }}
-              title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
-            >
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <button
-              onClick={() => setShowOnboarding(true)}
-              style={{
-                ...cardHeaderIconBtnStyle,
-                backgroundColor: "var(--bg-primary)",
-              }}
-              title="دليل الاستخدام"
-            >
-              <HelpCircle size={16} />
-            </button>
-            <button
-              onClick={() => setShowDeveloperModal(true)}
-              style={{
-                ...cardHeaderIconBtnStyle,
-                backgroundColor: "var(--bg-primary)",
-              }}
-              title="تواصل مع المطور"
-            >
-              <MessageSquare size={16} />
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* ── Main Content ── */}
       <main className="main-content">
@@ -665,24 +664,6 @@ export default function App() {
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const utilityBarContainerStyle: React.CSSProperties = {
-  width: "100%",
-  maxWidth: "1000px",
-  margin: "0 auto 14px",
-  padding: "0 16px",
-};
-
-const cardHeaderBarStyle: React.CSSProperties = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  backgroundColor: "var(--bg-card)",
-  borderRadius: "18px",
-  padding: "10px 16px",
-  border: "1px solid var(--bg-accent)",
-  boxShadow: "var(--shadow-card)",
-};
-
 const userAvatarCircleMini: React.CSSProperties = {
   width: "36px",
   height: "36px",
