@@ -10,6 +10,7 @@ import { MemorizationDashboard } from "./components/MemorizationDashboard";
 import { QuranMemorizer } from "./components/QuranMemorizer";
 import { SmartQuranAssistant } from "./components/SmartQuranAssistant";
 import { preloadLocalWhisper } from "./utils/localWhisperSingleton";
+import { checkGroqProxyReady } from "./hooks/useUniversalArabicSpeech";
 
 // ─── Lazy imports for instant initial load ───────────────────────────────────
 const MushafReader     = lazy(() => import("./components/MushafReader").then((m) => ({ default: m.MushafReader })));
@@ -85,14 +86,20 @@ export default function App() {
   }, [theme]);
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
 
-  // ── Background preload of local speech engine on site entry ───────────────
+  // ── Check Groq proxy first; only preload local Whisper when Groq is unavailable ──
   useEffect(() => {
-    const voiceProxyUrl: string = (import.meta as any).env?.VITE_VOICE_API_URL || "";
-    if (voiceProxyUrl) return;
+    let cancelled = false;
     const timer = setTimeout(() => {
-      preloadLocalWhisper();
-    }, 1200);
-    return () => clearTimeout(timer);
+      void checkGroqProxyReady().then((ready) => {
+        if (!cancelled && !ready) {
+          preloadLocalWhisper();
+        }
+      });
+    }, 800);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   // ── Firebase Auth listener ─────────────────────────────────────────────────

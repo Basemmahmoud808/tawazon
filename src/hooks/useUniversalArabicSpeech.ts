@@ -8,12 +8,37 @@ import {
   type LocalWhisperState,
 } from "../utils/localWhisperSingleton";
 
+export const DEFAULT_VOICE_PROXY_URL = "https://tawazon.vercel.app/api/transcribe";
+
+export async function checkGroqProxyReady(
+  url: string = (import.meta as any).env?.VITE_VOICE_API_URL || DEFAULT_VOICE_PROXY_URL
+): Promise<boolean> {
+  if (!url) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.ready);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const TARGET_SAMPLE_RATE = 16000;
 const RMS_THRESHOLD = 0.012;
 const PRE_ROLL_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.25); // 250ms
 const MIN_SPEECH_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.4); // 400ms
-const MAX_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 3.8); // 3.8s
-const SILENCE_FLUSH_MS = 650;
+const LOCAL_MAX_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 3.8); // 3.8s
+const GROQ_MAX_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 3.0); // 3.0s
+const LOCAL_SILENCE_FLUSH_MS = 650;
+const GROQ_SILENCE_FLUSH_MS = 500;
 const TRANSCRIBE_TIMEOUT_MS = 25000;
 const MAX_QUEUE_SIZE = 4;
 
@@ -80,12 +105,13 @@ function float32ToWavBlob(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-export function useUniversalArabicSpeech() {
+export function useUniversalArabicSpeech(quranPrompt = "") {
   const isNativeSupported =
     typeof window !== "undefined" &&
     Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-  const voiceProxyUrl: string = (import.meta as any).env?.VITE_VOICE_API_URL || "";
+  const voiceProxyUrl: string =
+    (import.meta as any).env?.VITE_VOICE_API_URL || DEFAULT_VOICE_PROXY_URL;
 
   const [whisperState, setWhisperState] = useState<LocalWhisperState>(getLocalWhisperState);
   const [isListening, setIsListening] = useState(false);
@@ -93,7 +119,7 @@ export function useUniversalArabicSpeech() {
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [micLevel, setMicLevel] = useState(0);
-  const [engineMode, setEngineMode] = useState<"native" | "local">("native");
+  const [engineMode, setEngineMode] = useState<"native" | "groq" | "local">("native");
   const [isBraveBrowser, setIsBraveBrowser] = useState(false);
   const [error, setError] = useState("");
 
@@ -111,7 +137,15 @@ export function useUniversalArabicSpeech() {
   const isProcessingRef = useRef(false);
   const activeFallbackRef = useRef(false);
   const useFallbackModeRef = useRef(!isNativeSupported);
+  const engineModeRef = useRef<"native" | "groq" | "local">("native");
+  const groqAvailableRef = useRef<boolean | null>(null);
+  const groqFailCountRef = useRef(0);
+  const quranPromptRef = useRef(quranPrompt);
   const processNextAudioRef = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    quranPromptRef.current = quranPrompt;
+  }, [quranPrompt]);
 
   useEffect(() => {
     return subscribeLocalWhisper(setWhisperState);
@@ -168,6 +202,19 @@ export function useUniversalArabicSpeech() {
     setInterimTranscript("");
   }, [stopNativeSpeech, stopPcmCapture]);
 
+  const switchToLocalFallback = useCallback((requeueSamples?: Float32Array) => {
+    groqAvailableRef.current = false;
+    groqFailCountRef.current = 0;
+    engineModeRef.current = "local";
+    setEngineMode("local");
+    preloadLocalWhisper();
+    if (requeueSamples && requeueSamples.length >= MIN_SPEECH_SAMPLES) {
+      pendingAudioRef.current = [requeueSamples, ...pendingAudioRef.current].slice(
+        -MAX_QUEUE_SIZE
+      );
+    }
+  }, []);
+
   const processNextAudio = useCallback(async () => {
     if (pendingAudioRef.current.length === 0 || isProcessingRef.current) return;
     const samples = pendingAudioRef.current.shift()!;
@@ -176,29 +223,52 @@ export function useUniversalArabicSpeech() {
       return;
     }
 
-    if (voiceProxyUrl) {
+    if (engineModeRef.current === "groq") {
       try {
         isProcessingRef.current = true;
         setIsTranscribing(true);
         const wavBlob = float32ToWavBlob(samples, TARGET_SAMPLE_RATE);
+        const promptHeader = encodeURIComponent(
+          quranPromptRef.current || "تلاوة القرآن الكريم"
+        );
         const res = await fetch(voiceProxyUrl, {
           method: "POST",
-          headers: { "Content-Type": "audio/wav" },
+          headers: {
+            "Content-Type": "audio/wav",
+            "X-Quran-Prompt": promptHeader,
+          },
           body: wavBlob,
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.text) {
-            setTranscript((prev) => `${prev} ${String(data.text).trim()}`.trim());
+
+        if (res.status === 503) {
+          switchToLocalFallback(samples);
+          return;
+        }
+
+        if (!res.ok) {
+          groqFailCountRef.current += 1;
+          if (groqFailCountRef.current >= 2) {
+            switchToLocalFallback(samples);
           }
+          return;
+        }
+
+        groqFailCountRef.current = 0;
+        const data = await res.json();
+        const text = typeof data?.text === "string" ? data.text.trim() : "";
+        if (text && activeFallbackRef.current) {
+          setTranscript((prev) => `${prev} ${text}`.trim());
         }
       } catch {
-        // Retry silently on the next spoken phrase
+        groqFailCountRef.current += 1;
+        if (groqFailCountRef.current >= 2) {
+          switchToLocalFallback(samples);
+        }
       } finally {
         isProcessingRef.current = false;
         setIsTranscribing(false);
         if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
-          void processNextAudio();
+          void processNextAudioRef.current();
         }
       }
       return;
@@ -225,15 +295,19 @@ export function useUniversalArabicSpeech() {
         void processNextAudioRef.current();
       }
     }
-  }, [voiceProxyUrl]);
+  }, [voiceProxyUrl, switchToLocalFallback]);
 
   useEffect(() => {
     processNextAudioRef.current = processNextAudio;
   }, [processNextAudio]);
 
-  // Flush any queued speech phrases as soon as background model preload finishes
   useEffect(() => {
-    if (whisperState.isReady && activeFallbackRef.current && pendingAudioRef.current.length > 0) {
+    if (
+      whisperState.isReady &&
+      engineModeRef.current === "local" &&
+      activeFallbackRef.current &&
+      pendingAudioRef.current.length > 0
+    ) {
       void processNextAudioRef.current();
     }
   }, [whisperState.isReady]);
@@ -249,136 +323,146 @@ export function useUniversalArabicSpeech() {
     }
   }, []);
 
-  const startUniversalVoiceMic = useCallback(async () => {
-    setError("");
-    setEngineMode("local");
+  const startUniversalVoiceMic = useCallback(
+    async (targetMode: "groq" | "local") => {
+      setError("");
+      engineModeRef.current = targetMode;
+      setEngineMode(targetMode);
+      groqFailCountRef.current = 0;
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError("هذا المتصفح لا يدعم الوصول للمايكروفون.");
-      return;
-    }
-
-    if (!voiceProxyUrl && !getLocalWhisperState().isReady) {
-      preloadLocalWhisper();
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      streamRef.current = stream;
-      pendingAudioRef.current = [];
-      preRollRef.current = new Float32Array(0);
-      speechChunksRef.current = [];
-      speechSampleCountRef.current = 0;
-      isSpeakingRef.current = false;
-      lastVoiceTimeRef.current = 0;
-
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioCtx();
-      audioCtxRef.current = ctx;
-      if (ctx.state === "suspended") {
-        await ctx.resume().catch(() => {});
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError("هذا المتصفح لا يدعم الوصول للمايكروفون.");
+        return;
       }
 
-      const source = ctx.createMediaStreamSource(stream);
-      sourceNodeRef.current = source;
+      if (targetMode === "local" && !getLocalWhisperState().isReady) {
+        preloadLocalWhisper();
+      }
 
-      const processor = ctx.createScriptProcessor(4096, 1, 1);
-      processorNodeRef.current = processor;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        streamRef.current = stream;
+        pendingAudioRef.current = [];
+        preRollRef.current = new Float32Array(0);
+        speechChunksRef.current = [];
+        speechSampleCountRef.current = 0;
+        isSpeakingRef.current = false;
+        lastVoiceTimeRef.current = 0;
 
-      const silentGain = ctx.createGain();
-      silentGain.gain.value = 0;
-
-      processor.onaudioprocess = (ev: AudioProcessingEvent) => {
-        if (!activeFallbackRef.current) return;
-        const input = ev.inputBuffer.getChannelData(0);
-        const samples16k = downsampleTo16k(input, ctx.sampleRate);
-
-        let sumSq = 0;
-        for (let i = 0; i < samples16k.length; i++) {
-          sumSq += samples16k[i] * samples16k[i];
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+        if (ctx.state === "suspended") {
+          await ctx.resume().catch(() => {});
         }
-        const rms = Math.sqrt(sumSq / Math.max(1, samples16k.length));
-        setMicLevel(Math.min(100, Math.round((rms / 0.12) * 100)));
 
-        const now = performance.now();
-        if (rms > RMS_THRESHOLD) {
-          lastVoiceTimeRef.current = now;
-          if (!isSpeakingRef.current) {
-            isSpeakingRef.current = true;
-            if (preRollRef.current.length > 0) {
-              speechChunksRef.current = [preRollRef.current];
-              speechSampleCountRef.current = preRollRef.current.length;
-            } else {
+        const source = ctx.createMediaStreamSource(stream);
+        sourceNodeRef.current = source;
+
+        const processor = ctx.createScriptProcessor(4096, 1, 1);
+        processorNodeRef.current = processor;
+
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+
+        processor.onaudioprocess = (ev: AudioProcessingEvent) => {
+          if (!activeFallbackRef.current) return;
+          const input = ev.inputBuffer.getChannelData(0);
+          const samples16k = downsampleTo16k(input, ctx.sampleRate);
+
+          let sumSq = 0;
+          for (let i = 0; i < samples16k.length; i++) {
+            sumSq += samples16k[i] * samples16k[i];
+          }
+          const rms = Math.sqrt(sumSq / Math.max(1, samples16k.length));
+          setMicLevel(Math.min(100, Math.round((rms / 0.12) * 100)));
+
+          const now = performance.now();
+          if (rms > RMS_THRESHOLD) {
+            lastVoiceTimeRef.current = now;
+            if (!isSpeakingRef.current) {
+              isSpeakingRef.current = true;
+              if (preRollRef.current.length > 0) {
+                speechChunksRef.current = [preRollRef.current];
+                speechSampleCountRef.current = preRollRef.current.length;
+              } else {
+                speechChunksRef.current = [];
+                speechSampleCountRef.current = 0;
+              }
+            }
+          }
+
+          const isGroq = engineModeRef.current === "groq";
+          const maxChunkSamples = isGroq ? GROQ_MAX_CHUNK_SAMPLES : LOCAL_MAX_CHUNK_SAMPLES;
+          const silenceFlushMs = isGroq ? GROQ_SILENCE_FLUSH_MS : LOCAL_SILENCE_FLUSH_MS;
+
+          if (isSpeakingRef.current) {
+            speechChunksRef.current.push(samples16k);
+            speechSampleCountRef.current += samples16k.length;
+
+            const silenceElapsed = now - lastVoiceTimeRef.current;
+            if (speechSampleCountRef.current >= maxChunkSamples) {
+              const fullPhrase = concatFloat32(speechChunksRef.current);
+              const overlap = fullPhrase.slice(Math.max(0, fullPhrase.length - PRE_ROLL_SAMPLES));
+              enqueuePhrase(fullPhrase);
+              speechChunksRef.current = [overlap];
+              speechSampleCountRef.current = overlap.length;
+              lastVoiceTimeRef.current = now;
+            } else if (silenceElapsed >= silenceFlushMs) {
+              if (speechSampleCountRef.current >= MIN_SPEECH_SAMPLES) {
+                enqueuePhrase(concatFloat32(speechChunksRef.current));
+              }
               speechChunksRef.current = [];
               speechSampleCountRef.current = 0;
+              isSpeakingRef.current = false;
+              preRollRef.current = samples16k.slice(
+                Math.max(0, samples16k.length - PRE_ROLL_SAMPLES)
+              );
             }
+          } else {
+            const combined = concatFloat32([preRollRef.current, samples16k]);
+            preRollRef.current =
+              combined.length > PRE_ROLL_SAMPLES
+                ? combined.slice(combined.length - PRE_ROLL_SAMPLES)
+                : combined;
           }
-        }
+        };
 
-        if (isSpeakingRef.current) {
-          speechChunksRef.current.push(samples16k);
-          speechSampleCountRef.current += samples16k.length;
+        source.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(ctx.destination);
 
-          const silenceElapsed = now - lastVoiceTimeRef.current;
-          if (speechSampleCountRef.current >= MAX_CHUNK_SAMPLES) {
-            const fullPhrase = concatFloat32(speechChunksRef.current);
-            const overlap = fullPhrase.slice(Math.max(0, fullPhrase.length - PRE_ROLL_SAMPLES));
-            enqueuePhrase(fullPhrase);
-            speechChunksRef.current = [overlap];
-            speechSampleCountRef.current = overlap.length;
-            lastVoiceTimeRef.current = now;
-          } else if (silenceElapsed >= SILENCE_FLUSH_MS) {
-            if (speechSampleCountRef.current >= MIN_SPEECH_SAMPLES) {
-              enqueuePhrase(concatFloat32(speechChunksRef.current));
-            }
-            speechChunksRef.current = [];
-            speechSampleCountRef.current = 0;
-            isSpeakingRef.current = false;
-            preRollRef.current = samples16k.slice(
-              Math.max(0, samples16k.length - PRE_ROLL_SAMPLES)
-            );
-          }
+        activeFallbackRef.current = true;
+        setIsListening(true);
+      } catch (err: any) {
+        stopPcmCapture();
+        setIsListening(false);
+        if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+          setError("يرجى السماح بصلاحية المايكروفون في المتصفح لبدء التسميع.");
         } else {
-          const combined = concatFloat32([preRollRef.current, samples16k]);
-          preRollRef.current =
-            combined.length > PRE_ROLL_SAMPLES
-              ? combined.slice(combined.length - PRE_ROLL_SAMPLES)
-              : combined;
+          setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
         }
-      };
-
-      source.connect(processor);
-      processor.connect(silentGain);
-      silentGain.connect(ctx.destination);
-
-      activeFallbackRef.current = true;
-      setIsListening(true);
-    } catch (err: any) {
-      stopPcmCapture();
-      setIsListening(false);
-      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
-        setError("يرجى السماح بصلاحية المايكروفون في المتصفح لبدء التسميع.");
-      } else {
-        setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
       }
-    }
-  }, [voiceProxyUrl, stopPcmCapture, enqueuePhrase]);
+    },
+    [stopPcmCapture, enqueuePhrase]
+  );
 
   const startNativeSpeech = useCallback(async () => {
     setError("");
+    engineModeRef.current = "native";
     setEngineMode("native");
 
     const isBrave = await isBraveBrowserDetected();
     if (isBrave) {
       setIsBraveBrowser(true);
       useFallbackModeRef.current = true;
-      void startUniversalVoiceMic();
+      void startUniversalVoiceMic("local");
       return;
     }
 
@@ -421,7 +505,7 @@ export function useUniversalArabicSpeech() {
         setError("لم يتم العثور على مايكروفون متصل بالجهاز.");
       } else {
         useFallbackModeRef.current = true;
-        void startUniversalVoiceMic();
+        void startUniversalVoiceMic("local");
       }
     };
 
@@ -441,18 +525,34 @@ export function useUniversalArabicSpeech() {
       setIsListening(true);
     } catch {
       useFallbackModeRef.current = true;
-      void startUniversalVoiceMic();
+      void startUniversalVoiceMic("local");
     }
   }, [stopNativeSpeech, startUniversalVoiceMic]);
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback(async () => {
     stopListening();
-    if (useFallbackModeRef.current || !isNativeSupported) {
-      void startUniversalVoiceMic();
+    setError("");
+
+    if (groqAvailableRef.current === null) {
+      groqAvailableRef.current = await checkGroqProxyReady(voiceProxyUrl);
+    }
+
+    if (groqAvailableRef.current) {
+      void startUniversalVoiceMic("groq");
+      return;
+    }
+
+    const isBrave = await isBraveBrowserDetected();
+    if (isBrave) {
+      setIsBraveBrowser(true);
+    }
+
+    if (useFallbackModeRef.current || !isNativeSupported || isBrave) {
+      void startUniversalVoiceMic("local");
     } else {
       void startNativeSpeech();
     }
-  }, [isNativeSupported, startNativeSpeech, startUniversalVoiceMic, stopListening]);
+  }, [voiceProxyUrl, isNativeSupported, startNativeSpeech, startUniversalVoiceMic, stopListening]);
 
   const resetTranscript = useCallback(() => {
     setTranscript("");
@@ -473,7 +573,7 @@ export function useUniversalArabicSpeech() {
 
   return {
     isListening,
-    isModelLoading: whisperState.isLoading,
+    isModelLoading: engineMode === "local" ? whisperState.isLoading : false,
     modelProgress: whisperState.progress,
     modelStatusText: whisperState.statusText,
     isTranscribing,
@@ -482,7 +582,7 @@ export function useUniversalArabicSpeech() {
     micLevel,
     engineMode,
     isBraveBrowser,
-    error: error || whisperState.error,
+    error: error || (engineMode === "local" ? whisperState.error : ""),
     startListening,
     stopListening,
     resetTranscript,

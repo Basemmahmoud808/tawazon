@@ -171,7 +171,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     startListening: startSpeechEngine,
     stopListening,
     resetTranscript,
-  } = useUniversalArabicSpeech();
+  } = useUniversalArabicSpeech(`تلاوة القرآن الكريم، سورة ${surahMeta.name}`);
 
   // Quiz state
   const [quizIndex, setQuizIndex] = useState(0);
@@ -869,7 +869,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             )}
 
             {isListening &&
-              (engineMode === "local" ? (
+              (engineMode === "groq" || engineMode === "local" ? (
                 <div
                   style={{
                     marginTop: "10px",
@@ -881,7 +881,11 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                     fontWeight: "700",
                   }}
                 >
-                  <span>مستوى صوت المايك (محرك محلي):</span>
+                  <span>
+                    {engineMode === "groq"
+                      ? "مستوى صوت المايك (محرك Groq السريع):"
+                      : "مستوى صوت المايك (محرك محلي):"}
+                  </span>
                   <div style={{ flex: 1, maxWidth: "180px", height: "8px", borderRadius: "99px", backgroundColor: "var(--bg-accent)", overflow: "hidden" }}>
                     <div
                       style={{
