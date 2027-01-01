@@ -38,9 +38,6 @@ service cloud.firestore {
           'email',
           'phone',
           'method',
-          'ip',
-          'city',
-          'country',
           'timestamp',
           'loginCount'
         ])
@@ -51,9 +48,6 @@ service cloud.firestore {
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 160))
         && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
         && request.resource.data.method in ['google', 'email']
-        && (!('ip' in request.resource.data) || (request.resource.data.ip is string && request.resource.data.ip.size() <= 45))
-        && (!('city' in request.resource.data) || (request.resource.data.city is string && request.resource.data.city.size() <= 80))
-        && (!('country' in request.resource.data) || (request.resource.data.country is string && request.resource.data.country.size() <= 80))
         && request.resource.data.timestamp == request.time
         && request.resource.data.loginCount == 1;
       allow read, update, delete: if isAdmin();

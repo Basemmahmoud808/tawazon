@@ -1,5 +1,7 @@
-// ES Module Web Worker: dynamically loads Transformers.js from CDN
+// ES Module Web Worker: imports Transformers.js from npm (bundled locally with lockfile integrity)
 // with Tarteel's Quran-trained Whisper ONNX model for offline/local fallback.
+import { env, pipeline } from "@huggingface/transformers";
+
 let transcriberPromise: Promise<any> | null = null;
 
 function cleanArabicOutput(raw: string): string {
@@ -19,10 +21,7 @@ async function getTranscriber(
 ) {
   if (!transcriberPromise) {
     transcriberPromise = (async () => {
-      const cdnUrl =
-        "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0/dist/transformers.min.js";
-      const mod: any = await import(/* @vite-ignore */ cdnUrl);
-      mod.env.allowLocalModels = false;
+      env.allowLocalModels = false;
 
       const fileProgress = new Map<string, { loaded: number; total: number }>();
       let initializingSent = false;
@@ -53,7 +52,7 @@ async function getTranscriber(
       };
 
       const modelName = "eventhorizon0/tarteel-ai-onnx-whisper-base-ar-quran";
-      const pipe = await mod.pipeline("automatic-speech-recognition", modelName, {
+      const pipe = await pipeline("automatic-speech-recognition", modelName, {
         dtype: {
           encoder_model: "q8",
           decoder_model_merged: "q4",

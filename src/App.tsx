@@ -148,42 +148,13 @@ export default function App() {
     if (lastLoggedKeyRef.current === dedupeKey) return;
     lastLoggedKeyRef.current = dedupeKey;
 
-    const fetchWithTimeout = async (url: string, ms = 3000) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), ms);
-      try {
-        return await fetch(url, { signal: controller.signal });
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-
     try {
-      let ip = "unknown", city = "", country = "";
-      try {
-        const ipRes = await fetchWithTimeout("https://api.ipify.org?format=json");
-        if (ipRes.ok) {
-          const ipData = await ipRes.json();
-          ip = String(ipData.ip || "unknown").slice(0, 45);
-          if (ip !== "unknown") {
-            const geoRes = await fetchWithTimeout(`https://ipapi.co/${ip}/json/`);
-            if (geoRes.ok) {
-              const geoData = await geoRes.json();
-              city = String(geoData.city || "").slice(0, 80);
-              country = String(geoData.country_name || "").slice(0, 80);
-            }
-          }
-        }
-      } catch {}
       await addDoc(collection(db, "user_activity"), {
         uid,
         name: name.slice(0, 120),
         email: (auth.currentUser.email || "").slice(0, 160),
         phone: (auth.currentUser.phoneNumber || "").slice(0, 30),
         method,
-        ip,
-        city,
-        country,
         timestamp: serverTimestamp(),
         loginCount: 1,
       });

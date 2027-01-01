@@ -1,0 +1,23 @@
+{
+  "functions": {
+    "api/*.ts": {
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
+        { "key": "Permissions-Policy", "value": "microphone=(self), camera=(), geolocation=()" },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://apis.google.com https://accounts.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cdn.jsdelivr.net https://everyayah.com https://lh3.googleusercontent.com; media-src 'self' blob: data: https://cdn.islamic.network https://everyayah.com https://*.mp3quran.net; connect-src 'self' https://tawazon-iota.vercel.app https://tawazan.tech https://www.tawazan.tech https://*.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.alquran.cloud https://api.aladhan.com https://cdn.jsdelivr.net https://everyayah.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://formsubmit.co wss://generativelanguage.googleapis.com wss://*.firebaseio.com; frame-src 'self' https://accounts.google.com https://tawazan-1ec87.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+        }
+      ]
+    }
+  ]
+}
