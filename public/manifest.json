@@ -1,7 +1,7 @@
 {
-  "name": "توازن — منصة تحفيظ القرآن الكريم",
+  "name": "توازن — منصة تحفيظ القرآن الكريم والتسميع الصوتي المباشر",
   "short_name": "توازن",
-  "description": "منصة تفاعلية لتحفيظ القرآن الكريم: تكرار الآيات بالصوت، وضع التسميع والإخفاء، اختبارات إكمال الآيات، وخطط الحفظ والمراجعة.",
+  "description": "احفظ القرآن الكريم بسهولة مع منصة توازن: تسميع صوتي مباشر وتصحيح لحظي كلمة بكلمة، استماع وتكرار بصوت 19 قارئاً، مصحف المدينة المنورة، وخطط حفظ ومراجعة ذكية.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAFBF7",
@@ -10,7 +10,7 @@
   "dir": "rtl",
   "orientation": "portrait-primary",
   "scope": "/",
-  "categories": ["lifestyle", "health", "religion"],
+  "categories": ["education", "books", "religion"],
   "icons": [
     {
       "src": "/favicon.svg",
@@ -36,22 +36,36 @@
       "src": "/og-image.png",
       "sizes": "1200x630",
       "type": "image/png",
-      "label": "توازن — لوحة التحكم الرئيسية"
+      "label": "توازن — منصة تحفيظ القرآن الكريم والتسميع الصوتي المباشر"
     }
   ],
   "shortcuts": [
+    {
+      "name": "التحفيظ والتسميع",
+      "short_name": "التحفيظ",
+      "description": "الاستماع والتكرار والتسميع الصوتي المباشر",
+      "url": "/?tab=memorizer",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "مصحف المدينة",
+      "short_name": "المصحف",
+      "description": "قراءة مصحف المدينة المنورة (604 صفحة)",
+      "url": "/?tab=mushaf",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "خطة الحفظ",
+      "short_name": "الخطة",
+      "description": "تنظيم خطة الحفظ والمراجعة اليومية",
+      "url": "/?tab=plan",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
     {
       "name": "الأذكار",
       "short_name": "أذكار",
       "description": "أذكار الصباح والمساء",
       "url": "/?tab=athkar",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "أوقات الصلاة",
-      "short_name": "الصلوات",
-      "description": "مواقيت الصلاة",
-      "url": "/?tab=prayer",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
