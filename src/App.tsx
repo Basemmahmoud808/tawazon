@@ -261,6 +261,7 @@ export default function App() {
       <div className="top-split-bar" data-tour="auth-bar">
         {userId === "guest" ? (
           <button
+            className="top-split-login-btn"
             onClick={handleLogout}
             style={{
               display: "inline-flex",
@@ -277,6 +278,7 @@ export default function App() {
               cursor: "pointer",
               boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
               whiteSpace: "nowrap",
+              flexShrink: 0,
             }}
             title="سجّل دخولك لحفظ تقدمك ومزامنته عبر أجهزتك"
           >
@@ -284,15 +286,15 @@ export default function App() {
             <span>تسجيل الدخول</span>
           </button>
         ) : (
-          <div className="top-split-pill" style={{ gap: "10px", padding: "6px 8px 6px 10px" }}>
-            <div style={{ ...userAvatarCircleMini, flexShrink: 0 }}>
-              {userName?.trim() ? userName.trim().charAt(0) : <User size={16} />}
+          <div className="top-split-pill" style={{ gap: "8px", padding: "5px 6px 5px 8px", minWidth: 0 }}>
+            <div style={{ ...userAvatarCircleMini, flexShrink: 0, width: "32px", height: "32px", fontSize: "13px" }}>
+              {userName?.trim() ? userName.trim().charAt(0) : <User size={15} />}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "180px" }}>
-              <span style={{ fontSize: "13px", fontWeight: "800", color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div style={{ display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "110px" }}>
+              <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {userName || "حافظ توازن"}
               </span>
-              <span style={{ fontSize: "11px", color: "var(--brand)", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
+              <span className="top-split-sub" style={{ fontSize: "10px", color: "var(--brand)", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
                 <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "#22C55E", display: "inline-block" }} />
                 <span>حساب متزامن</span>
               </span>
@@ -303,7 +305,7 @@ export default function App() {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "4px",
-                padding: "6px 10px",
+                padding: "6px 8px",
                 borderRadius: "999px",
                 border: "1px solid var(--bg-accent)",
                 backgroundColor: "var(--bg-primary)",
@@ -316,13 +318,14 @@ export default function App() {
               title="تسجيل الخروج"
             >
               <LogOut size={13} />
-              <span>خروج</span>
+              <span className="top-split-logout-text">خروج</span>
             </button>
           </div>
         )}
 
-        <div className="top-split-pill">
+        <div className="top-split-pill" style={{ flexShrink: 0 }}>
           <button
+            className="top-split-icon-btn"
             onClick={toggleNotifications}
             style={{
               ...cardHeaderIconBtnStyle,
@@ -335,6 +338,7 @@ export default function App() {
             <Bell size={16} />
           </button>
           <button
+            className="top-split-icon-btn"
             onClick={toggleTheme}
             style={{
               ...cardHeaderIconBtnStyle,
@@ -345,6 +349,7 @@ export default function App() {
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           <button
+            className="top-split-icon-btn"
             onClick={() => setShowOnboarding(true)}
             style={{
               ...cardHeaderIconBtnStyle,
@@ -355,6 +360,7 @@ export default function App() {
             <HelpCircle size={16} />
           </button>
           <button
+            className="top-split-icon-btn"
             onClick={() => setShowDeveloperModal(true)}
             style={{
               ...cardHeaderIconBtnStyle,
@@ -368,7 +374,7 @@ export default function App() {
       </div>
 
       {/* ── Brand Title ── */}
-      <div style={{ textAlign: "center", marginTop: "6px", marginBottom: "6px" }}>
+      <div className="brand-header" style={{ textAlign: "center" }}>
         <h1 className="logo-text" style={{ fontSize: "36px", color: "var(--brand)", fontFamily: "Thmanyah Serif Display, serif", fontWeight: "bold", letterSpacing: "-0.5px", margin: 0 }}>
           توازن
         </h1>

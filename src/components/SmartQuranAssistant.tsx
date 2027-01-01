@@ -63,17 +63,27 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
 
   // Draggable floating button position (stored in localStorage)
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
+    const safeMaxY = typeof window !== "undefined" ? Math.max(80, window.innerHeight - 126) : 500;
+    const safeMaxX = typeof window !== "undefined" ? Math.max(10, window.innerWidth - 70) : 300;
     try {
       const saved = localStorage.getItem("tawazon_bot_pos_v1");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.x === "number" && typeof parsed?.y === "number") {
+          return {
+            x: Math.max(8, Math.min(safeMaxX, parsed.x)),
+            y: Math.max(80, Math.min(safeMaxY, parsed.y)),
+          };
+        }
+      }
     } catch {}
     if (typeof window !== "undefined") {
       return {
-        x: 16,
-        y: Math.max(80, window.innerHeight - 150),
+        x: 12,
+        y: safeMaxY,
       };
     }
-    return { x: 16, y: 500 };
+    return { x: 12, y: 500 };
   });
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -913,6 +923,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
         }}
       >
         <button
+          className="assistant-fab-btn"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -934,7 +945,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
           title="اسحب لتحريك المساعد أو اضغط للفتح"
         >
           {isOpen ? <X size={17} /> : <Bot size={17} />}
-          <span>{isOpen ? "إغلاق" : "المساعد الذكي"}</span>
+          <span className="assistant-fab-label">{isOpen ? "إغلاق" : "المساعد الذكي"}</span>
         </button>
         {!isOpen && (
           <button

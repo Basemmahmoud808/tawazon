@@ -192,13 +192,7 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
       </div>
 
       {/* ── 4 KPI Stat Cards ── */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-          gap: "14px",
-        }}
-      >
+      <div className="kpi-stats-grid">
         <div style={statCardStyle}>
           <div style={statLabelStyle}>
             <Target size={15} color="var(--brand)" />
@@ -475,14 +469,14 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
 };
 
 const statCardStyle: React.CSSProperties = {
-  padding: "18px",
-  borderRadius: "18px",
+  padding: "14px",
+  borderRadius: "16px",
   backgroundColor: "var(--bg-card)",
   border: "1px solid var(--bg-accent)",
   boxShadow: "var(--shadow-card)",
   display: "flex",
   flexDirection: "column",
-  gap: "8px",
+  gap: "6px",
 };
 
 const statLabelStyle: React.CSSProperties = {

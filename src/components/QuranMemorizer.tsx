@@ -510,84 +510,111 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     <div style={{ display: "flex", flexDirection: "column", gap: "18px", width: "100%" }}>
       <audio ref={audioRef} onEnded={handleAudioEnded} />
 
-      {/* ── Top Surah Header ── */}
-      <div className="card" style={surfaceCardStyle}>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-            <button
-              onClick={() => setShowSurahPicker((v) => !v)}
+      {/* ── Top Surah Header (Clean & Compact) ── */}
+      <div className="card" style={{ ...surfaceCardStyle, padding: "14px 16px" }}>
+        {/* Row 1: Surah picker + Progress + Complete button */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            onClick={() => setShowSurahPicker((v) => !v)}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "8px 14px",
+              borderRadius: "12px",
+              border: "1px solid var(--brand)",
+              backgroundColor: "var(--brand-light)",
+              color: "var(--brand)",
+              cursor: "pointer",
+              textAlign: "right",
+            }}
+          >
+            <BookOpen size={18} style={{ flexShrink: 0 }} />
+            <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
+              <span style={{ fontWeight: "800", fontSize: "16px", fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif" }}>
+                سورة {surahMeta.name}
+              </span>
+              <span style={{ fontSize: "10px", fontWeight: "700", color: "var(--text-muted)", fontFamily: "inherit" }}>
+                {surahMeta.revelationType} • {surahMeta.ayahCount} آية • ج{surahMeta.juz}
+              </span>
+            </span>
+            <ChevronDown size={15} style={{ flexShrink: 0 }} />
+          </button>
+
+          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexShrink: 0 }}>
+            <span
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                padding: "10px 16px",
-                borderRadius: "14px",
-                border: "1px solid var(--brand)",
-                backgroundColor: "var(--brand-light)",
-                color: "var(--brand)",
-                fontWeight: "800",
-                fontSize: "16px",
-                cursor: "pointer",
-                fontFamily: "'Amiri Quran', 'Thmanyah Serif Display', serif",
+                ...badgeStyle,
+                backgroundColor: surahProgressPct === 100 ? "var(--brand)" : "var(--gold-light)",
+                color: surahProgressPct === 100 ? "#fff" : "var(--gold)",
+                padding: "5px 10px",
               }}
             >
-              <BookOpen size={18} />
-              <span>سورة {surahMeta.name}</span>
-              <ChevronDown size={16} />
-            </button>
-
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-              <span style={badgeStyle}>{surahMeta.revelationType}</span>
-              <span style={badgeStyle}>{surahMeta.ayahCount} آية</span>
-              <span style={badgeStyle}>الجزء {surahMeta.juz}</span>
-              <span
-                style={{
-                  ...badgeStyle,
-                  backgroundColor: surahProgressPct === 100 ? "var(--brand)" : "var(--gold-light)",
-                  color: surahProgressPct === 100 ? "#fff" : "var(--gold)",
-                }}
-              >
-                المحفوظ: {memorizedAyahs.length}/{surahMeta.ayahCount} ({surahProgressPct}%)
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            <div data-tour="reciter-select" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              <Volume2 size={16} color="var(--text-muted)" />
-              <select
-                value={reciterId}
-                onChange={(e) => onChangeReciter(e.target.value)}
-                style={selectControlStyle}
-                title="اختر القارئ"
-              >
-                {RECITERS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
+              {surahProgressPct}%
+            </span>
             <button
               onClick={() => onMarkSurah(surahNumber, surahProgressPct < 100)}
               style={{
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
-                gap: "6px",
-                padding: "9px 14px",
-                borderRadius: "12px",
+                gap: "5px",
+                padding: "7px 12px",
+                borderRadius: "10px",
                 border: "none",
                 backgroundColor: surahProgressPct === 100 ? "var(--bg-accent)" : "var(--brand)",
                 color: surahProgressPct === 100 ? "var(--text-main)" : "#fff",
                 fontSize: "12px",
                 fontWeight: "700",
                 cursor: "pointer",
+                whiteSpace: "nowrap",
               }}
             >
-              <Check size={15} />
-              <span>{surahProgressPct === 100 ? "إلغاء حفظ السورة" : "إتمام حفظ السورة"}</span>
+              <Check size={14} />
+              <span>{surahProgressPct === 100 ? "مكتملة" : "إتمام السورة"}</span>
             </button>
+          </div>
+        </div>
+
+        {/* Row 2: Reciter + Compact Inline Progress */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px",
+            marginTop: "10px",
+          }}
+        >
+          <div data-tour="reciter-select" style={{ display: "flex", alignItems: "center", gap: "6px", flex: "1 1 180px", minWidth: 0 }}>
+            <Volume2 size={16} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+            <select
+              value={reciterId}
+              onChange={(e) => onChangeReciter(e.target.value)}
+              style={{ ...selectControlStyle, width: "100%", minWidth: 0 }}
+              title="اختر القارئ"
+            >
+              {RECITERS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="memorizer-mini-stats">
+            <span>
+              محفوظ: <strong style={{ color: "var(--brand)" }}>{memorizedAyahs.length}/{surahMeta.ayahCount}</strong>
+            </span>
+            <span>
+              مُسمَّع: <strong style={{ color: "var(--brand)" }}>{recitedAyahsCount}</strong>
+            </span>
+            <span>
+              مُراجَع: <strong style={{ color: "var(--gold)" }}>{reviewedAyahsCount}</strong>
+            </span>
+            <span>
+              الإجمالي: <strong style={{ color: "var(--brand)" }}>{overallProgressPercent}%</strong>
+            </span>
           </div>
         </div>
 
@@ -653,122 +680,37 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
           </div>
         )}
 
-        {/* Automatic Progress Summary Strip */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-            gap: "10px",
-            marginTop: "14px",
-            padding: "12px 14px",
-            borderRadius: "14px",
-            backgroundColor: "var(--bg-primary)",
-            border: "1px solid var(--bg-accent)",
-          }}
-        >
-          <div>
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>المحفوظ بالسورة</div>
-            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--brand)" }}>
-              {memorizedAyahs.length} / {surahMeta.ayahCount} آية
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>المُسمَّع بالصوت</div>
-            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--brand)" }}>
-              {recitedAyahsCount} آية
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>المُراجَع</div>
-            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--gold)" }}>
-              {reviewedAyahsCount} آية
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "700" }}>التقدم الإجمالي</div>
-            <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--brand)" }}>
-              {overallProgressPercent}%
-            </div>
-          </div>
-        </div>
-
-        {/* Clear 4-Mode Tabs */}
-        <div
-          data-tour="memorizer-modes"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
-            gap: "10px",
-            marginTop: "14px",
-          }}
-        >
+        {/* Row 3: Clean 4-Tab Segmented Mode Switcher */}
+        <div data-tour="memorizer-modes" className="memorizer-mode-tabs">
           {[
-            {
-              id: "memorize",
-              title: "الاستماع والحفظ",
-              desc: "قراءة وتكرار الآيات بصوت القارئ",
-              Icon: Headphones,
-            },
-            {
-              id: "recite",
-              title: "التسميع الصوتي المباشر",
-              desc: "تسميع بالمايك وتصحيح لحظي كلمة بكلمة",
-              Icon: Mic,
-            },
-            {
-              id: "test",
-              title: "اختبار الإكمال",
-              desc: "اختر الآية التالية لتثبيت الحفظ",
-              Icon: CheckSquare,
-            },
-            {
-              id: "review",
-              title: "مراجعة",
-              desc: "مراجعة المحفوظ وتثبيته بالتكرار المتباعد",
-              Icon: RotateCcw,
-            },
-          ].map(({ id, title, desc, Icon }) => {
+            { id: "memorize", title: "استماع", Icon: Headphones },
+            { id: "recite", title: "تسميع صوتي", Icon: Mic },
+            { id: "test", title: "اختبار", Icon: CheckSquare },
+            { id: "review", title: "مراجعة", Icon: RotateCcw },
+          ].map(({ id, title, Icon }) => {
             const active = mode === id;
             return (
               <button
                 key={id}
                 onClick={() => setMode(id as StudioMode)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "12px",
-                  padding: "12px 14px",
-                  borderRadius: "14px",
-                  border: active ? "2px solid var(--brand)" : "1px solid var(--bg-accent)",
-                  backgroundColor: active ? "var(--brand)" : "var(--bg-primary)",
-                  color: active ? "#fff" : "var(--text-main)",
-                  textAlign: "right",
-                  cursor: "pointer",
-                  transition: "var(--transition)",
-                }}
+                className={`memorizer-mode-btn${active ? " active" : ""}`}
               >
-                <div
-                  style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "10px",
-                    backgroundColor: active ? "rgba(255,255,255,0.18)" : "var(--brand-light)",
-                    color: active ? "#fff" : "var(--brand)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  <Icon size={18} />
-                </div>
-                <div>
-                  <div style={{ fontSize: "13px", fontWeight: "800" }}>{title}</div>
-                  <div style={{ fontSize: "11px", opacity: active ? 0.88 : 0.72, marginTop: "2px" }}>{desc}</div>
-                </div>
+                <Icon size={17} />
+                <span>{title}</span>
               </button>
             );
           })}
+        </div>
+
+        {/* Single-line guidance hint for active mode */}
+        <div style={{ marginTop: "8px", fontSize: "12px", color: "var(--text-muted)", fontWeight: "600", textAlign: "center" }}>
+          {mode === "memorize"
+            ? "استمع للآيات وكررها بالسرعة والنطاق الذي يناسبك"
+            : mode === "recite"
+            ? "اضغط «ابدأ التسميع» واقرأ بصوتك — ستظهر الكلمات تلقائياً وتُكشف الأخطاء لحظياً"
+            : mode === "test"
+            ? "أكمل الآية التالية لاختبار وتثبيت حفظك"
+            : "راجع محفوظك وسجّل إتقانك لحساب تقدمك تلقائياً"}
         </div>
       </div>
 

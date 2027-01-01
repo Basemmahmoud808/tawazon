@@ -8,6 +8,7 @@ export default defineConfig({
     format: 'es',
   },
   build: {
+    cssTarget: ['chrome87', 'safari14', 'firefox78'],
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
