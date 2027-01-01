@@ -1019,8 +1019,8 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               ) : (
                 <span>
                   {isListening
-                    ? "استمع الآن... اقرأ الآيات متتالية وستظهر الكلمات في المصحف لحظياً"
-                    : "اضغط زر المايكروفون بالأسفل وابدأ التسميع — ستظهر الكلمات في السطور أثناء قراءتك"}
+                    ? "اقرأ الآيات متتالية — لن تُكتب الكلمة إلا عند نطقها الصحيح، وإذا أخطأت أعد قراءتها فتُصحَّح فوراً."
+                    : "اضغط زر المايكروفون بالأسفل وابدأ التسميع — لن تُكتب الكلمة إلا عند نطقها الصحيح، وإذا أخطأت أعد قراءتها فتُصحَّح فوراً."}
                 </span>
               )}
             </div>
@@ -1129,6 +1129,29 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             </div>
           </div>
 
+          {/* Retry Guidance Callout when active word doesn't match */}
+          {alignment.hasActiveError && isListening && (
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: "12px",
+                backgroundColor: "#FEE2E2",
+                border: "1px solid #FCA5A5",
+                color: "#991B1B",
+                fontSize: "13px",
+                fontWeight: "700",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+              }}
+            >
+              <AlertCircle size={17} />
+              <span>
+                نطق غير مطابق — أعد قراءة الكلمة الحالية لتظهر الآية تلقائياً، أو اضغط على موضع الكلمة لسماع نطقها الصحيح.
+              </span>
+            </div>
+          )}
+
           {/* Continuous Mushaf Sheet */}
           <div
             className="card"
@@ -1205,13 +1228,16 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                       let color = "var(--text-main)";
                       let borderBottom = "none";
 
+                      const isErrorChip =
+                        isCurrentTarget && status === "wrong" && !isManuallyRevealed;
+
                       if (isLatestMatch) {
                         bg = "rgba(34, 197, 94, 0.22)";
                         color = "#15803D";
-                      } else if (status === "wrong" && !isManuallyRevealed) {
-                        bg = "rgba(239, 68, 68, 0.16)";
+                      } else if (isErrorChip) {
+                        bg = "rgba(239, 68, 68, 0.14)";
                         color = "#DC2626";
-                        borderBottom = "2px solid #EF4444";
+                        borderBottom = "2px dashed #EF4444";
                       } else if (isCurrentTarget && isListening) {
                         borderBottom = "2px dashed var(--gold)";
                       }
@@ -1234,20 +1260,20 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                             }}
                             style={{
                               display: "inline",
-                              padding: "1px 5px",
-                              margin: "0 1px",
-                              borderRadius: "6px",
+                              padding: isErrorChip ? "2px 8px" : "1px 5px",
+                              margin: "0 2px",
+                              borderRadius: isErrorChip ? "999px" : "6px",
                               border: "none",
                               borderBottom,
                               backgroundColor: bg,
-                              color:
-                                status === "wrong" && !isManuallyRevealed
-                                  ? "#DC2626"
-                                  : shouldShowText
-                                  ? color
-                                  : "transparent",
-                              fontFamily: "inherit",
-                              fontSize: "inherit",
+                              color: isErrorChip
+                                ? "#DC2626"
+                                : shouldShowText
+                                ? color
+                                : "transparent",
+                              fontFamily: isErrorChip ? "inherit" : "inherit",
+                              fontSize: isErrorChip ? "14px" : "inherit",
+                              fontWeight: isErrorChip ? 800 : "inherit",
                               lineHeight: "inherit",
                               cursor: "pointer",
                               userSelect: "none",
@@ -1259,7 +1285,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                                 : "كلمة مخفية — اضغط لكشفها"
                             }
                           >
-                            {status === "wrong" && !isManuallyRevealed ? "خطأ" : word.original}
+                            {isErrorChip ? "أعد النطق" : word.original}
                           </button>{" "}
                         </React.Fragment>
                       );

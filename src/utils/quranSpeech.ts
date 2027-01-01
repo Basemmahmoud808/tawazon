@@ -121,18 +121,24 @@ export function wordsMatch(expectedNorm: string, spokenNorm: string): boolean {
   if (UTHMANI_IMLAI_MAP[spokenNorm] === expectedNorm) return true;
 
   const maxLen = Math.max(expectedNorm.length, spokenNorm.length);
-  if (maxLen <= 2) return expectedNorm === spokenNorm;
+  // Require exact match (or explicit Uthmani map) for short words (<= 4 chars)
+  // so distinct words like "الله" and "لله" never falsely match.
+  if (maxLen <= 4) return false;
+
   const dist = levenshtein(expectedNorm, spokenNorm);
-  if (maxLen >= 3 && dist <= 1) return true;
-  if (maxLen >= 6 && dist <= 2) return true;
+  if (maxLen >= 5 && dist <= 1) return true;
+  if (maxLen >= 8 && dist <= 2) return true;
   return false;
 }
 
 /**
- * Tarteel-style self-correcting continuous alignment:
- * - Correct words reveal immediately and advance.
- * - Handles Uthmani merged/split tokens (e.g. "يا أيها" <-> "يأيها", "عن ما" <-> "عم").
- * - Handles 1-2 skipped words without getting permanently stuck.
+ * Strict self-correcting continuous alignment:
+ * - Never skips past an unspoken or mispronounced word.
+ * - Words remain hidden until pronounced correctly.
+ * - Allows re-reading already-matched words in the current ayah (ayah restart forgiveness)
+ *   without recording false mistakes.
+ * - Only the current expected word `tIdx` can ever be marked `"wrong"` while awaiting retry;
+ *   all words `< tIdx` are guaranteed `"correct"`.
  */
 export function alignSpokenWithTarget(
   targetWords: TokenizedWord[],
@@ -156,12 +162,7 @@ export function alignSpokenWithTarget(
     const expected = targetWords[tIdx];
     const spoken = spokenTokens[sIdx];
 
-    // Skip repeated stuttered word from STT if it matches previous word
-    if (sIdx > 0 && spoken === spokenTokens[sIdx - 1] && !wordsMatch(expected.normalized, spoken)) {
-      sIdx++;
-      continue;
-    }
-
+    // Exact or allowed fuzzy match at current expected word
     if (wordsMatch(expected.normalized, spoken)) {
       statuses[tIdx] = "correct";
       lastMatchedIndex = tIdx;
@@ -186,53 +187,36 @@ export function alignSpokenWithTarget(
       continue;
     }
 
-    // Did the user skip 1 word and pronounce the next word?
-    if (
-      tIdx + 1 < total &&
-      wordsMatch(targetWords[tIdx + 1].normalized, spoken)
-    ) {
-      statuses[tIdx] = "wrong";
-      mistakes.push({
-        index: tIdx,
-        expected: expected.original,
-        spoken: "(كلمة ناقصة)",
-        ayahNumber: expected.ayahNumber,
-      });
-      statuses[tIdx + 1] = "correct";
-      lastMatchedIndex = tIdx + 1;
-      hasActiveError = false;
-      activeErrorSpoken = "";
-      tIdx += 2;
+    // Skip repeated stuttered word from STT if it matches previous spoken token
+    if (sIdx > 0 && spoken === spokenTokens[sIdx - 1]) {
       sIdx++;
       continue;
     }
 
-    // Lookahead 2 words if user continued reciting past a misheard word
-    if (
-      tIdx + 2 < total &&
-      wordsMatch(targetWords[tIdx + 2].normalized, spoken) &&
-      sIdx + 1 < spokenTokens.length &&
-      tIdx + 3 < total &&
-      wordsMatch(targetWords[tIdx + 3].normalized, spokenTokens[sIdx + 1])
-    ) {
-      statuses[tIdx] = "wrong";
-      statuses[tIdx + 1] = "wrong";
-      mistakes.push({
-        index: tIdx,
-        expected: expected.original,
-        spoken: "(كلمة ناقصة)",
-        ayahNumber: expected.ayahNumber,
-      });
-      statuses[tIdx + 2] = "correct";
-      lastMatchedIndex = tIdx + 2;
-      hasActiveError = false;
-      activeErrorSpoken = "";
-      tIdx += 3;
+    // Ayah-restart & recent-word forgiveness:
+    // If the user re-reads a word already matched in the current ayah (or last 1–2 matched words),
+    // silently advance past it without adding a false error or locking the verse.
+    let isRestartOrRepeat = false;
+    if (tIdx - 1 >= 0 && wordsMatch(targetWords[tIdx - 1].normalized, spoken)) {
+      isRestartOrRepeat = true;
+    } else if (tIdx - 2 >= 0 && wordsMatch(targetWords[tIdx - 2].normalized, spoken)) {
+      isRestartOrRepeat = true;
+    } else if (expected.ayahNumber !== undefined) {
+      for (let k = tIdx - 1; k >= 0; k--) {
+        if (targetWords[k].ayahNumber !== expected.ayahNumber) break;
+        if (statuses[k] === "correct" && wordsMatch(targetWords[k].normalized, spoken)) {
+          isRestartOrRepeat = true;
+          break;
+        }
+      }
+    }
+
+    if (isRestartOrRepeat) {
       sIdx++;
       continue;
     }
 
-    // Wrong word spoken at tIdx: mark tIdx red & wait for self-correction
+    // Wrong word spoken at tIdx: mark tIdx wrong & wait strictly for self-correction
     hasActiveError = true;
     activeErrorSpoken = spoken;
     mistakes.push({

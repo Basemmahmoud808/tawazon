@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
-import { BookOpen, HeartHandshake, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield, LogIn, LogOut, Bell, Sun, Moon, User } from "lucide-react";
+import { BookOpen, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield, LogIn, LogOut, Bell, Sun, Moon, User, HelpCircle } from "lucide-react";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useAdminGuard } from "./hooks/useAdminGuard";
 import { useQuranMemorization } from "./hooks/useQuranMemorization";
@@ -9,6 +9,7 @@ import { Login } from "./components/Login";
 import { MemorizationDashboard } from "./components/MemorizationDashboard";
 import { QuranMemorizer } from "./components/QuranMemorizer";
 import { SmartQuranAssistant } from "./components/SmartQuranAssistant";
+import { OnboardingGuide } from "./components/OnboardingGuide";
 import { preloadLocalWhisper } from "./utils/localWhisperSingleton";
 import { checkGeminiLiveReady, checkGroqProxyReady } from "./hooks/useUniversalArabicSpeech";
 
@@ -224,14 +225,13 @@ export default function App() {
     setShowAuthModal(true);
   };
 
-  // ── Welcome / Onboarding Modal ─────────────────────────────────────────────
-  const [showDuaModal, setShowDuaModal] = useState<boolean>(() => {
-    try { return !localStorage.getItem("tawazon_quran_welcome_v1"); } catch { return true; }
+  // ── Welcome / Interactive Onboarding Guide ────────────────────────────────
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    try { return !localStorage.getItem("tawazon_onboarding_guide_v2"); } catch { return true; }
   });
-  const [onboardingStep, setOnboardingStep] = useState(1);
-  const handleDismissDua = () => {
-    setShowDuaModal(false);
-    try { localStorage.setItem("tawazon_quran_welcome_v1", "true"); } catch {}
+  const handleDismissOnboarding = () => {
+    setShowOnboarding(false);
+    try { localStorage.setItem("tawazon_onboarding_guide_v2", "true"); } catch {}
   };
 
   // ── Developer Contact ──────────────────────────────────────────────────────
@@ -245,61 +245,15 @@ export default function App() {
 
   return (
     <div className="app-container">
-      {/* ── Welcome Modal ── */}
-      {showDuaModal && (
-        <div style={modalOverlayStyle}>
-          <div style={{ ...duaModalContentStyle, maxWidth: "460px", padding: "28px 24px" }}>
-            {onboardingStep === 1 && (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <div style={{ width: "64px", height: "64px", borderRadius: "18px", backgroundColor: "var(--brand-light)", color: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "14px" }}>
-                  <BookOpen size={32} />
-                </div>
-                <h3 style={{ margin: "0 0 12px", color: "var(--brand)", fontSize: "20px", fontWeight: "900", fontFamily: "Thmanyah Serif Display, serif" }}>
-                  مرحباً بك في توازن لتحفيظ القرآن
-                </h3>
-                <p style={{ margin: "0 0 20px", fontSize: "13px", lineHeight: "1.8", color: "var(--text-main)", textAlign: "center" }}>
-                  منصتك التفاعلية لحفظ كتاب الله: استمع وكرّر الآيات بصوت كبار القراء، سمّع بالمايكروفون مع تصحيح فوري كلمة بكلمة، وتابع خطتك اليومية ومراجعاتك المتباعدة بسهولة.
-                </p>
-                <button
-                  onClick={() => setOnboardingStep(2)}
-                  style={duaModalBtnStyle}
-                  onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
-                  onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
-                >
-                  الخطوة التالية
-                </button>
-              </div>
-            )}
-
-            {onboardingStep === 2 && (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <div style={{ width: "64px", height: "64px", borderRadius: "18px", backgroundColor: "var(--gold-light)", color: "var(--gold)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "14px" }}>
-                  <HeartHandshake size={32} />
-                </div>
-                <h3 style={{ margin: "0 0 12px", color: "var(--brand)", fontSize: "19px", fontWeight: "900", fontFamily: "Thmanyah Serif Display, serif" }}>
-                  دعاء من القلب
-                </h3>
-                <p style={{ margin: "0 0 20px", fontSize: "13px", lineHeight: "1.8", color: "var(--text-main)", fontWeight: "800", textAlign: "center" }}>
-                  اللهم اجعل القرآن ربيع قلوبنا ونور صدورنا. نرجو منك الدعاء بالخير والبركة والتوفيق لصاحب هذا الموقع وعائلته.
-                </p>
-                <button
-                  onClick={handleDismissDua}
-                  style={duaModalBtnStyle}
-                  onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.02)")}
-                  onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
-                >
-                  اللهم آمين، لنبدأ الحفظ
-                </button>
-              </div>
-            )}
-
-            <div style={{ display: "flex", gap: "8px", justifyContent: "center", marginTop: "16px" }}>
-              <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: onboardingStep === 1 ? "var(--brand)" : "var(--bg-accent)", transition: "all 0.2s" }} />
-              <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: onboardingStep === 2 ? "var(--brand)" : "var(--bg-accent)", transition: "all 0.2s" }} />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ── Interactive 4-Step Onboarding Guide ── */}
+      <OnboardingGuide
+        isOpen={showOnboarding}
+        onClose={handleDismissOnboarding}
+        onStartReciting={() => {
+          handleDismissOnboarding();
+          handleOpenSurah(plan.activeSurah, "recite");
+        }}
+      />
 
       {/* ── Brand Title ── */}
       <div style={{ textAlign: "center", marginTop: "28px", marginBottom: "6px" }}>
@@ -427,6 +381,16 @@ export default function App() {
               title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
             >
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <button
+              onClick={() => setShowOnboarding(true)}
+              style={{
+                ...cardHeaderIconBtnStyle,
+                backgroundColor: "var(--bg-primary)",
+              }}
+              title="دليل الاستخدام"
+            >
+              <HelpCircle size={16} />
             </button>
             <button
               onClick={() => setShowDeveloperModal(true)}
