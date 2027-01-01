@@ -1125,6 +1125,8 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
 
                       const isErrorChip =
                         isCurrentTarget && status === "wrong" && !isManuallyRevealed;
+                      const shouldShakeError =
+                        isErrorChip && alignment.activeErrorAttempts >= 2;
 
                       if (isLatestMatch) {
                         bg = "rgba(34, 197, 94, 0.22)";
@@ -1140,8 +1142,14 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                       return (
                         <React.Fragment key={globalIdx}>
                           <button
+                            key={
+                              shouldShakeError
+                                ? `${globalIdx}-shake-${alignment.activeErrorAttempts}`
+                                : globalIdx
+                            }
                             ref={isCurrentTarget ? activeWordRef : null}
                             type="button"
+                            className={shouldShakeError ? "recite-error-shake" : undefined}
                             onClick={() => {
                               if (!shouldShowText) {
                                 setManualRevealedIndices((prev) => {
@@ -1154,8 +1162,8 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                               }
                             }}
                             style={{
-                              display: "inline",
-                              padding: isErrorChip ? "2px 8px" : "1px 5px",
+                              display: shouldShakeError ? "inline-block" : "inline",
+                              padding: isErrorChip ? "2px 10px" : "1px 5px",
                               margin: "0 2px",
                               borderRadius: isErrorChip ? "999px" : "6px",
                               border: "none",
@@ -1166,7 +1174,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                                 : shouldShowText
                                 ? color
                                 : "transparent",
-                              fontFamily: isErrorChip ? "inherit" : "inherit",
+                              fontFamily: "inherit",
                               fontSize: isErrorChip ? "14px" : "inherit",
                               fontWeight: isErrorChip ? 800 : "inherit",
                               lineHeight: "inherit",
@@ -1180,7 +1188,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                                 : "كلمة مخفية — اضغط لكشفها"
                             }
                           >
-                            {isErrorChip ? "أعد النطق" : word.original}
+                            {isErrorChip ? "خطأ" : word.original}
                           </button>{" "}
                         </React.Fragment>
                       );

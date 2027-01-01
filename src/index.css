@@ -1686,3 +1686,19 @@ body.dark-mode .mushaf-page-img {
     padding: 6px;
   }
 }
+
+/* ── Live Recitation Repeated Error Shake ───────────────────────────────── */
+@keyframes errorShake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-6px); }
+  30% { transform: translateX(6px); }
+  45% { transform: translateX(-5px); }
+  60% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+  90% { transform: translateX(3px); }
+}
+
+.recite-error-shake {
+  display: inline-block !important;
+  animation: errorShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}

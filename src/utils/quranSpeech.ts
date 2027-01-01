@@ -22,6 +22,7 @@ export interface AlignmentResult {
   lastMatchedIndex: number;
   hasActiveError: boolean;
   activeErrorSpoken: string;
+  activeErrorAttempts: number;
   accuracy: number;
   isComplete: boolean;
 }
@@ -163,6 +164,7 @@ export function alignSpokenWithTarget(
   let lastMatchedIndex = -1;
   let hasActiveError = false;
   let activeErrorSpoken = "";
+  let activeErrorAttempts = 0;
 
   while (tIdx < total && sIdx < spokenTokens.length) {
     const expected = targetWords[tIdx];
@@ -174,6 +176,7 @@ export function alignSpokenWithTarget(
       lastMatchedIndex = tIdx;
       hasActiveError = false;
       activeErrorSpoken = "";
+      activeErrorAttempts = 0;
       tIdx++;
       sIdx++;
       continue;
@@ -188,13 +191,14 @@ export function alignSpokenWithTarget(
       lastMatchedIndex = tIdx;
       hasActiveError = false;
       activeErrorSpoken = "";
+      activeErrorAttempts = 0;
       tIdx++;
       sIdx += 2;
       continue;
     }
 
-    // Skip repeated stuttered word from STT if it matches previous spoken token
-    if (sIdx > 0 && spoken === spokenTokens[sIdx - 1]) {
+    // Skip repeated stuttered word from STT only when not already in an active error state
+    if (!hasActiveError && sIdx > 0 && spoken === spokenTokens[sIdx - 1]) {
       sIdx++;
       continue;
     }
@@ -220,9 +224,10 @@ export function alignSpokenWithTarget(
       continue;
     }
 
-    // Wrong word spoken at tIdx: mark tIdx wrong & count at most ONE mistake per target word
+    // Wrong word spoken at tIdx: mark tIdx wrong, count attempt for shake, and deduplicate mistakes
     hasActiveError = true;
     activeErrorSpoken = spoken;
+    activeErrorAttempts += 1;
     if (!mistakeIndexMap.has(tIdx)) {
       mistakes.push({
         index: tIdx,
@@ -259,6 +264,7 @@ export function alignSpokenWithTarget(
     lastMatchedIndex,
     hasActiveError,
     activeErrorSpoken,
+    activeErrorAttempts,
     accuracy,
     isComplete: tIdx >= total,
   };
