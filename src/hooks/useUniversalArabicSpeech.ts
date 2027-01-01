@@ -8,7 +8,29 @@ import {
   type LocalWhisperState,
 } from "../utils/localWhisperSingleton";
 
+export const DEFAULT_GEMINI_LIVE_TOKEN_URL = "https://tawazon-iota.vercel.app/api/live-token";
 export const DEFAULT_VOICE_PROXY_URL = "https://tawazon-iota.vercel.app/api/transcribe";
+
+export async function checkGeminiLiveReady(
+  url: string = DEFAULT_GEMINI_LIVE_TOKEN_URL
+): Promise<boolean> {
+  if (!url) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.ready);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function checkGroqProxyReady(
   url: string = (import.meta as any).env?.VITE_VOICE_API_URL || DEFAULT_VOICE_PROXY_URL
@@ -39,6 +61,7 @@ const LOCAL_MAX_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 3.8); // 3.8s
 const GROQ_MAX_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 3.0); // 3.0s
 const LOCAL_SILENCE_FLUSH_MS = 650;
 const GROQ_SILENCE_FLUSH_MS = 500;
+const LIVE_CHUNK_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.1); // ~100ms
 const TRANSCRIBE_TIMEOUT_MS = 25000;
 const MAX_QUEUE_SIZE = 4;
 
@@ -75,6 +98,22 @@ function concatFloat32(chunks: Float32Array[]): Float32Array {
   return merged;
 }
 
+function float32ToInt16Base64(samples: Float32Array): string {
+  const int16 = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    int16[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+  }
+  const bytes = new Uint8Array(int16.buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
 function float32ToWavBlob(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE): Blob {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
@@ -105,13 +144,20 @@ function float32ToWavBlob(samples: Float32Array, sampleRate = TARGET_SAMPLE_RATE
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-export function useUniversalArabicSpeech(quranPrompt = "") {
+export type SpeechEngineMode = "gemini-live" | "native" | "groq" | "local";
+
+export function useUniversalArabicSpeech(
+  quranPrompt = "",
+  customVocabulary: string[] = []
+) {
   const isNativeSupported =
     typeof window !== "undefined" &&
     Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
   const voiceProxyUrl: string =
     (import.meta as any).env?.VITE_VOICE_API_URL || DEFAULT_VOICE_PROXY_URL;
+  const liveTokenUrl: string =
+    (import.meta as any).env?.VITE_LIVE_TOKEN_URL || DEFAULT_GEMINI_LIVE_TOKEN_URL;
 
   const [whisperState, setWhisperState] = useState<LocalWhisperState>(getLocalWhisperState);
   const [isListening, setIsListening] = useState(false);
@@ -119,11 +165,16 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [micLevel, setMicLevel] = useState(0);
-  const [engineMode, setEngineMode] = useState<"native" | "groq" | "local">("native");
+  const [engineMode, setEngineMode] = useState<SpeechEngineMode>("gemini-live");
   const [isBraveBrowser, setIsBraveBrowser] = useState(false);
   const [error, setError] = useState("");
 
   const recognitionRef = useRef<any>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const wsReadyRef = useRef(false);
+  const wsDrainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveBufferRef = useRef<Float32Array>(new Float32Array(0));
+  const livePendingPcmRef = useRef<Float32Array[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -136,11 +187,14 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
   const lastVoiceTimeRef = useRef(0);
   const isProcessingRef = useRef(false);
   const activeFallbackRef = useRef(false);
+  const activeLiveRef = useRef(false);
   const useFallbackModeRef = useRef(!isNativeSupported);
-  const engineModeRef = useRef<"native" | "groq" | "local">("native");
+  const engineModeRef = useRef<SpeechEngineMode>("gemini-live");
+  const geminiLiveAvailableRef = useRef<boolean | null>(null);
   const groqAvailableRef = useRef<boolean | null>(null);
   const groqFailCountRef = useRef(0);
   const quranPromptRef = useRef(quranPrompt);
+  const customVocabularyRef = useRef<string[]>(customVocabulary);
   const processNextAudioRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
@@ -148,11 +202,14 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
   }, [quranPrompt]);
 
   useEffect(() => {
+    customVocabularyRef.current = customVocabulary;
+  }, [customVocabulary]);
+
+  useEffect(() => {
     return subscribeLocalWhisper(setWhisperState);
   }, []);
 
-  const stopPcmCapture = useCallback(() => {
-    activeFallbackRef.current = false;
+  const stopAudioPipeline = useCallback(() => {
     if (processorNodeRef.current) {
       processorNodeRef.current.onaudioprocess = null;
       try {
@@ -174,14 +231,57 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    setMicLevel(0);
+  }, []);
+
+  const stopGeminiLive = useCallback(
+    (drain = false) => {
+      activeLiveRef.current = false;
+      wsReadyRef.current = false;
+      liveBufferRef.current = new Float32Array(0);
+      livePendingPcmRef.current = [];
+      if (wsDrainTimerRef.current) {
+        clearTimeout(wsDrainTimerRef.current);
+        wsDrainTimerRef.current = null;
+      }
+      const ws = wsRef.current;
+      wsRef.current = null;
+      if (ws) {
+        if (drain && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+          } catch {}
+          wsDrainTimerRef.current = setTimeout(() => {
+            try {
+              ws.close();
+            } catch {}
+            wsDrainTimerRef.current = null;
+          }, 250);
+        } else {
+          ws.onopen = null;
+          ws.onmessage = null;
+          ws.onerror = null;
+          ws.onclose = null;
+          try {
+            ws.close();
+          } catch {}
+        }
+      }
+      stopAudioPipeline();
+    },
+    [stopAudioPipeline]
+  );
+
+  const stopPcmCapture = useCallback(() => {
+    activeFallbackRef.current = false;
+    stopAudioPipeline();
     preRollRef.current = new Float32Array(0);
     speechChunksRef.current = [];
     speechSampleCountRef.current = 0;
     isSpeakingRef.current = false;
     isProcessingRef.current = false;
     setIsTranscribing(false);
-    setMicLevel(0);
-  }, []);
+  }, [stopAudioPipeline]);
 
   const stopNativeSpeech = useCallback(() => {
     if (recognitionRef.current) {
@@ -197,10 +297,11 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
 
   const stopListening = useCallback(() => {
     stopNativeSpeech();
+    stopGeminiLive(true);
     stopPcmCapture();
     setIsListening(false);
     setInterimTranscript("");
-  }, [stopNativeSpeech, stopPcmCapture]);
+  }, [stopNativeSpeech, stopGeminiLive, stopPcmCapture]);
 
   const switchToLocalFallback = useCallback((requeueSamples?: Float32Array) => {
     groqAvailableRef.current = false;
@@ -453,6 +554,197 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
     [stopPcmCapture, enqueuePhrase]
   );
 
+  const startGeminiLiveStreaming = useCallback(async (): Promise<boolean> => {
+    setError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("هذا المتصفح لا يدعم الوصول للمايكروفون.");
+      return false;
+    }
+
+    let wsUrl = "";
+    let setup: Record<string, any> | null = null;
+    try {
+      const tokenRes = await fetch(liveTokenUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vocabulary: customVocabularyRef.current.slice(0, 500),
+        }),
+      });
+      if (!tokenRes.ok) return false;
+      const data = await tokenRes.json();
+      if (!data?.wsUrl || !data?.setup) return false;
+      wsUrl = String(data.wsUrl);
+      setup = data.setup;
+    } catch {
+      return false;
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+        setError("يرجى السماح بصلاحية المايكروفون في المتصفح لبدء التسميع.");
+      } else {
+        setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
+      }
+      return true; // Do not fall back on permission/hardware error
+    }
+
+    engineModeRef.current = "gemini-live";
+    setEngineMode("gemini-live");
+    streamRef.current = stream;
+    liveBufferRef.current = new Float32Array(0);
+    livePendingPcmRef.current = [];
+    wsReadyRef.current = false;
+    activeLiveRef.current = true;
+
+    const sendPcmChunk = (ws: WebSocket, chunk: Float32Array) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      const chunkB64 = float32ToInt16Base64(chunk);
+      try {
+        ws.send(
+          JSON.stringify({
+            realtimeInput: {
+              audio: { mimeType: "audio/pcm;rate=16000", data: chunkB64 },
+            },
+          })
+        );
+      } catch {}
+    };
+
+    const ws = new WebSocket(wsUrl);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      if (wsRef.current !== ws) return;
+      try {
+        ws.send(JSON.stringify({ setup }));
+      } catch {}
+    };
+
+    ws.onmessage = async (event: MessageEvent) => {
+      if (wsRef.current !== ws) return;
+      try {
+        const rawText =
+          typeof event.data === "string"
+            ? event.data
+            : event.data instanceof Blob
+            ? await event.data.text()
+            : new TextDecoder().decode(event.data);
+        const msg = JSON.parse(rawText);
+
+        if (msg.setupComplete) {
+          wsReadyRef.current = true;
+          const queued = livePendingPcmRef.current;
+          livePendingPcmRef.current = [];
+          for (const chunk of queued) {
+            sendPcmChunk(ws, chunk);
+          }
+        }
+
+        const sc = msg.serverContent;
+        if (sc?.interimInputTranscription?.text) {
+          setInterimTranscript(String(sc.interimInputTranscription.text).trim());
+        }
+        if (sc?.inputTranscription?.text) {
+          const finalText = String(sc.inputTranscription.text).trim();
+          if (finalText) {
+            setTranscript((prev) => `${prev} ${finalText}`.trim());
+          }
+          setInterimTranscript("");
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    };
+
+    ws.onerror = () => {
+      if (wsRef.current !== ws) return;
+      if (!wsReadyRef.current) {
+        stopGeminiLive(false);
+        setIsListening(false);
+        geminiLiveAvailableRef.current = false;
+        void startUniversalVoiceMic(groqAvailableRef.current ? "groq" : "local");
+      }
+    };
+
+    ws.onclose = () => {
+      if (wsRef.current !== ws) return;
+      const wasReady = wsReadyRef.current;
+      stopGeminiLive(false);
+      setIsListening(false);
+      setInterimTranscript("");
+      if (!wasReady && activeLiveRef.current) {
+        geminiLiveAvailableRef.current = false;
+        void startUniversalVoiceMic(groqAvailableRef.current ? "groq" : "local");
+      }
+    };
+
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
+
+      const source = ctx.createMediaStreamSource(stream);
+      sourceNodeRef.current = source;
+
+      const processor = ctx.createScriptProcessor(2048, 1, 1);
+      processorNodeRef.current = processor;
+
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
+      processor.onaudioprocess = (ev: AudioProcessingEvent) => {
+        if (!activeLiveRef.current) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const samples16k = downsampleTo16k(input, ctx.sampleRate);
+
+        let sumSq = 0;
+        for (let i = 0; i < samples16k.length; i++) {
+          sumSq += samples16k[i] * samples16k[i];
+        }
+        const rms = Math.sqrt(sumSq / Math.max(1, samples16k.length));
+        setMicLevel(Math.min(100, Math.round((rms / 0.12) * 100)));
+
+        const merged = concatFloat32([liveBufferRef.current, samples16k]);
+        if (merged.length >= LIVE_CHUNK_SAMPLES) {
+          liveBufferRef.current = new Float32Array(0);
+          if (wsRef.current === ws && ws.readyState === WebSocket.OPEN && wsReadyRef.current) {
+            sendPcmChunk(ws, merged);
+          } else {
+            livePendingPcmRef.current.push(merged);
+            if (livePendingPcmRef.current.length > 20) {
+              livePendingPcmRef.current.shift();
+            }
+          }
+        } else {
+          liveBufferRef.current = merged;
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+      setIsListening(true);
+      return true;
+    } catch {
+      stopGeminiLive(false);
+      setIsListening(false);
+      return false;
+    }
+  }, [liveTokenUrl, stopGeminiLive, startUniversalVoiceMic]);
+
   const startNativeSpeech = useCallback(async () => {
     setError("");
     engineModeRef.current = "native";
@@ -533,15 +825,26 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
     stopListening();
     setError("");
 
+    // 1. Primary: Gemini Transcribe Live 1 (real-time WebSocket word-by-word)
+    if (geminiLiveAvailableRef.current === null) {
+      geminiLiveAvailableRef.current = await checkGeminiLiveReady(liveTokenUrl);
+    }
+    if (geminiLiveAvailableRef.current) {
+      const started = await startGeminiLiveStreaming();
+      if (started) return;
+      geminiLiveAvailableRef.current = false;
+    }
+
+    // 2. Fallback: Groq whisper-large-v3-turbo
     if (groqAvailableRef.current === null) {
       groqAvailableRef.current = await checkGroqProxyReady(voiceProxyUrl);
     }
-
     if (groqAvailableRef.current) {
       void startUniversalVoiceMic("groq");
       return;
     }
 
+    // 3. Fallback: Native Web Speech (Chrome/Edge/Safari) or Local Tarteel Quran ONNX (Brave/Firefox)
     const isBrave = await isBraveBrowserDetected();
     if (isBrave) {
       setIsBraveBrowser(true);
@@ -552,7 +855,15 @@ export function useUniversalArabicSpeech(quranPrompt = "") {
     } else {
       void startNativeSpeech();
     }
-  }, [voiceProxyUrl, isNativeSupported, startNativeSpeech, startUniversalVoiceMic, stopListening]);
+  }, [
+    liveTokenUrl,
+    voiceProxyUrl,
+    isNativeSupported,
+    startGeminiLiveStreaming,
+    startNativeSpeech,
+    startUniversalVoiceMic,
+    stopListening,
+  ]);
 
   const resetTranscript = useCallback(() => {
     setTranscript("");

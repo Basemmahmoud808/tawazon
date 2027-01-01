@@ -24,6 +24,7 @@ import { SURAHS, RECITERS, getSurahByNumber } from "../data/surahs";
 import {
   tokenizeAyahWords,
   alignSpokenWithTarget,
+  normalizeQuranicArabic,
   type AlignmentResult,
 } from "../utils/quranSpeech";
 import { useUniversalArabicSpeech } from "../hooks/useUniversalArabicSpeech";
@@ -156,6 +157,30 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
   const lastSpokenMistakeKeyRef = useRef<string>("");
   const activeWordRef = useRef<HTMLButtonElement | null>(null);
 
+  const surahVocabulary = useMemo(() => {
+    const scopeAyahs =
+      reciteScope === "surah"
+        ? ayahs
+        : ayahs.filter(
+            (a) =>
+              a.numberInSurah >= Math.min(rangeStart, rangeEnd) &&
+              a.numberInSurah <= Math.max(rangeStart, rangeEnd)
+          );
+    const seen = new Set<string>();
+    const vocab: string[] = [];
+    for (const a of scopeAyahs) {
+      for (const word of a.text.split(/\s+/)) {
+        const plain = normalizeQuranicArabic(word);
+        if (plain && !seen.has(plain)) {
+          seen.add(plain);
+          vocab.push(plain);
+          if (vocab.length >= 500) return vocab;
+        }
+      }
+    }
+    return vocab;
+  }, [ayahs, reciteScope, rangeStart, rangeEnd]);
+
   const {
     isListening,
     isModelLoading,
@@ -171,7 +196,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     startListening: startSpeechEngine,
     stopListening,
     resetTranscript,
-  } = useUniversalArabicSpeech(`تلاوة القرآن الكريم، سورة ${surahMeta.name}`);
+  } = useUniversalArabicSpeech(`تلاوة القرآن الكريم، سورة ${surahMeta.name}`, surahVocabulary);
 
   // Quiz state
   const [quizIndex, setQuizIndex] = useState(0);
@@ -869,7 +894,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
             )}
 
             {isListening &&
-              (engineMode === "groq" || engineMode === "local" ? (
+              (engineMode === "gemini-live" || engineMode === "groq" || engineMode === "local" ? (
                 <div
                   style={{
                     marginTop: "10px",
@@ -882,7 +907,9 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                   }}
                 >
                   <span>
-                    {engineMode === "groq"
+                    {engineMode === "gemini-live"
+                      ? "مستوى صوت المايك (البث المباشر Gemini Live):"
+                      : engineMode === "groq"
                       ? "مستوى صوت المايك (محرك Groq السريع):"
                       : "مستوى صوت المايك (محرك محلي):"}
                   </span>

@@ -10,7 +10,7 @@ import { MemorizationDashboard } from "./components/MemorizationDashboard";
 import { QuranMemorizer } from "./components/QuranMemorizer";
 import { SmartQuranAssistant } from "./components/SmartQuranAssistant";
 import { preloadLocalWhisper } from "./utils/localWhisperSingleton";
-import { checkGroqProxyReady } from "./hooks/useUniversalArabicSpeech";
+import { checkGeminiLiveReady, checkGroqProxyReady } from "./hooks/useUniversalArabicSpeech";
 
 // ─── Lazy imports for instant initial load ───────────────────────────────────
 const MushafReader     = lazy(() => import("./components/MushafReader").then((m) => ({ default: m.MushafReader })));
@@ -86,15 +86,17 @@ export default function App() {
   }, [theme]);
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
 
-  // ── Check Groq proxy first; only preload local Whisper when Groq is unavailable ──
+  // ── Check cloud streaming engines first; only preload local Whisper if neither is ready ──
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      void checkGroqProxyReady().then((ready) => {
-        if (!cancelled && !ready) {
-          preloadLocalWhisper();
+      void Promise.all([checkGeminiLiveReady(), checkGroqProxyReady()]).then(
+        ([geminiReady, groqReady]) => {
+          if (!cancelled && !geminiReady && !groqReady) {
+            preloadLocalWhisper();
+          }
         }
-      });
+      );
     }, 800);
     return () => {
       cancelled = true;

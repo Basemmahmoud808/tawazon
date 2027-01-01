@@ -1,5 +1,5 @@
 // ES Module Web Worker: dynamically loads Transformers.js from CDN
-// when the browser (e.g. Brave/Firefox) blocks native Web Speech API.
+// with Tarteel's Quran-trained Whisper ONNX model for offline/local fallback.
 let transcriberPromise: Promise<any> | null = null;
 
 function cleanArabicOutput(raw: string): string {
@@ -7,7 +7,6 @@ function cleanArabicOutput(raw: string): string {
     .replace(/\[.*?\]/g, " ")
     .replace(/\(.*?\)/g, " ")
     .replace(/[A-Za-z0-9_]+/g, (match) => {
-      // Strip stray Latin noise when Arabic characters are present
       return /[\u0600-\u06FF]/.test(raw) ? " " : match;
     })
     .replace(/\s+/g, " ")
@@ -53,7 +52,7 @@ async function getTranscriber(
         }
       };
 
-      const modelName = "onnx-community/whisper-base";
+      const modelName = "eventhorizon0/tarteel-ai-onnx-whisper-base-ar-quran";
       const pipe = await mod.pipeline("automatic-speech-recognition", modelName, {
         dtype: {
           encoder_model: "q8",
