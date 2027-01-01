@@ -8,7 +8,7 @@ import {
   type LocalWhisperState,
 } from "../utils/localWhisperSingleton";
 
-export const DEFAULT_VOICE_PROXY_URL = "https://tawazon.vercel.app/api/transcribe";
+export const DEFAULT_VOICE_PROXY_URL = "https://tawazon-iota.vercel.app/api/transcribe";
 
 export async function checkGroqProxyReady(
   url: string = (import.meta as any).env?.VITE_VOICE_API_URL || DEFAULT_VOICE_PROXY_URL
