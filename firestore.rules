@@ -4,29 +4,86 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'basemmahmoud545@gmail.com';
+        && (request.auth.token.admin == true || request.auth.token.email == 'basemmahmoud545@gmail.com');
     }
 
     match /users/{userId} {
-      allow read, write: if request.auth != null
+      allow read: if request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'quranMemorized',
+          'quranRecited',
+          'quranReviewed',
+          'quranReviews',
+          'quranPlan',
+          'habits',
+          'daysCompleted',
+          'challengeStartDate',
+          'challengeTitle',
+          'dailyLogs',
+          'updatedAt'
+        ]);
+      allow delete: if false;
     }
 
     match /user_activity/{docId} {
-      allow create: if request.resource.data.keys().hasAll(['uid', 'name', 'method', 'timestamp'])
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'phone',
+          'method',
+          'ip',
+          'city',
+          'country',
+          'timestamp',
+          'loginCount'
+        ])
+        && request.resource.data.keys().hasAll(['uid', 'name', 'method', 'timestamp', 'loginCount'])
+        && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 120
-        && request.resource.data.method is string
-        && request.resource.data.method.size() <= 30;
+        && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 160))
+        && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+        && request.resource.data.method in ['google', 'email']
+        && (!('ip' in request.resource.data) || (request.resource.data.ip is string && request.resource.data.ip.size() <= 45))
+        && (!('city' in request.resource.data) || (request.resource.data.city is string && request.resource.data.city.size() <= 80))
+        && (!('country' in request.resource.data) || (request.resource.data.country is string && request.resource.data.country.size() <= 80))
+        && request.resource.data.timestamp == request.time
+        && request.resource.data.loginCount == 1;
       allow read, update, delete: if isAdmin();
     }
 
     match /developer_messages/{docId} {
-      allow create: if request.resource.data.keys().hasAll(['message', 'category', 'timestamp', 'status'])
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'email',
+          'phone',
+          'customContact',
+          'category',
+          'message',
+          'timestamp',
+          'status'
+        ])
+        && request.resource.data.keys().hasAll(['uid', 'name', 'category', 'message', 'timestamp', 'status'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100
+        && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 160))
+        && (!('phone' in request.resource.data) || (request.resource.data.phone is string && request.resource.data.phone.size() <= 30))
+        && (!('customContact' in request.resource.data) || (request.resource.data.customContact is string && request.resource.data.customContact.size() <= 120))
+        && request.resource.data.category in ['color_theme', 'add_feature', 'report_bug', 'other']
         && request.resource.data.message is string
         && request.resource.data.message.size() > 0
-        && request.resource.data.message.size() <= 3000
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.timestamp == request.time
         && request.resource.data.status == 'pending';
       allow read, update, delete: if isAdmin();
     }

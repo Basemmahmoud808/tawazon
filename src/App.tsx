@@ -141,8 +141,9 @@ export default function App() {
   // ── Log user activity ──────────────────────────────────────────────────────
   const lastLoggedKeyRef = useRef<string>("");
   const logUserActivity = useCallback(async (name: string, method: string) => {
-    if (!auth || !db) return;
-    const uid = auth.currentUser?.uid || "guest";
+    if (!auth?.currentUser || !db || method === "guest") return;
+    if (method !== "google" && method !== "email") return;
+    const uid = auth.currentUser.uid;
     const dedupeKey = `${uid}:${method}`;
     if (lastLoggedKeyRef.current === dedupeKey) return;
     lastLoggedKeyRef.current = dedupeKey;
@@ -163,29 +164,28 @@ export default function App() {
         const ipRes = await fetchWithTimeout("https://api.ipify.org?format=json");
         if (ipRes.ok) {
           const ipData = await ipRes.json();
-          ip = ipData.ip || "unknown";
+          ip = String(ipData.ip || "unknown").slice(0, 45);
           if (ip !== "unknown") {
             const geoRes = await fetchWithTimeout(`https://ipapi.co/${ip}/json/`);
             if (geoRes.ok) {
               const geoData = await geoRes.json();
-              city = geoData.city || "";
-              country = geoData.country_name || "";
+              city = String(geoData.city || "").slice(0, 80);
+              country = String(geoData.country_name || "").slice(0, 80);
             }
           }
         }
       } catch {}
       await addDoc(collection(db, "user_activity"), {
         uid,
-        name,
-        email: auth.currentUser?.email || "",
-        phone: auth.currentUser?.phoneNumber || "",
+        name: name.slice(0, 120),
+        email: (auth.currentUser.email || "").slice(0, 160),
+        phone: (auth.currentUser.phoneNumber || "").slice(0, 30),
         method,
         ip,
         city,
         country,
-        timestamp: Date.now(),
+        timestamp: serverTimestamp(),
         loginCount: 1,
-        serverTime: serverTimestamp(),
       });
     } catch {}
   }, []);

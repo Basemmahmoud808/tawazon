@@ -12,6 +12,8 @@ import {
 import { db } from "../firebase";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+type TimestampLike = number | { toMillis: () => number } | { seconds: number };
+
 interface UserLog {
   id: string;
   uid: string;
@@ -19,16 +21,30 @@ interface UserLog {
   email: string;
   phone: string;
   method: string;
-  ip: string;
-  city: string;
-  country: string;
-  timestamp: number;
+  ip?: string;
+  city?: string;
+  country?: string;
+  timestamp: TimestampLike;
   loginCount: number;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function formatDate(ts: number) {
-  return new Date(ts).toLocaleString("ar-EG", {
+function toMillis(ts: TimestampLike | undefined): number {
+  if (!ts) return 0;
+  if (typeof ts === "number") return ts;
+  if (typeof ts === "object" && "toMillis" in ts && typeof ts.toMillis === "function") {
+    return ts.toMillis();
+  }
+  if (typeof ts === "object" && "seconds" in ts && typeof ts.seconds === "number") {
+    return ts.seconds * 1000;
+  }
+  return 0;
+}
+
+function formatDate(ts: TimestampLike) {
+  const ms = toMillis(ts);
+  if (!ms) return "—";
+  return new Date(ms).toLocaleString("ar-EG", {
     weekday: "short",
     year: "numeric",
     month: "short",
@@ -72,7 +88,7 @@ interface DeveloperMessage {
   customContact: string;
   category: string;
   message: string;
-  timestamp: number;
+  timestamp: TimestampLike;
   status: string;
 }
 

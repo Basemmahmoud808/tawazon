@@ -7,7 +7,7 @@
  * - إرسال مباشر عبر واتساب أو إيميل
  */
 import { useState, useEffect, useRef } from "react";
-import { collection, addDoc } from "firebase/firestore";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
 type MsgType = "color_theme" | "add_feature" | "report_bug" | "other";
@@ -51,21 +51,21 @@ export function useDeveloperContact(userId: string, userName: string) {
         });
       } catch {}
 
-      // 2. Firestore log
-      if (db) {
+      // 2. Firestore log (authenticated users only per Firestore rules)
+      if (db && auth?.currentUser) {
         await addDoc(collection(db, "developer_messages"), {
-          uid:           userId,
-          name:          userName || "ضيف",
-          email:         auth?.currentUser?.email || "",
-          phone:         auth?.currentUser?.phoneNumber || "",
-          customContact: contact.trim(),
+          uid:           auth.currentUser.uid,
+          name:          (userName || "مستخدم").slice(0, 100),
+          email:         (auth.currentUser.email || "").slice(0, 160),
+          phone:         (auth.currentUser.phoneNumber || "").slice(0, 30),
+          customContact: contact.trim().slice(0, 120),
           category:      msgType,
-          message:       msgText.trim(),
-          timestamp:     Date.now(),
+          message:       msgText.trim().slice(0, 2000),
+          timestamp:     serverTimestamp(),
           status:        "pending",
         });
       } else {
-        // Offline fallback
+        // Guest/offline fallback (message still delivered via FormSubmit)
         const existing = JSON.parse(localStorage.getItem("tawazon_offline_feedback") || "[]");
         existing.push({ uid: userId, name: userName || "ضيف", customContact: contact.trim(), category: msgType, message: msgText.trim(), timestamp: Date.now() });
         localStorage.setItem("tawazon_offline_feedback", JSON.stringify(existing));
