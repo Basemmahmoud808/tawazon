@@ -68,15 +68,15 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
       case "auth/user-not-found":
       case "auth/wrong-password":
       case "auth/invalid-credential":
-        return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+        return "تعذّر تسجيل الدخول. تحقق من البيانات المدخلة وحاول مرة أخرى.";
       case "auth/email-already-in-use":
-        return "هذا البريد مسجل بالفعل. بدّل إلى تسجيل الدخول أو استخدم استعادة كلمة المرور.";
+        return "تعذّر إكمال التسجيل بهذه البيانات. إذا كان لديك حساب بالفعل فجرّب تسجيل الدخول أو استعادة كلمة المرور.";
       case "auth/invalid-api-key":
         return "إعدادات Firebase غير صحيحة في النسخة المنشورة.";
       case "auth/app-not-authorized":
         return "هذا الموقع غير مصرح له باستخدام مشروع Firebase.";
       case "auth/weak-password":
-        return "كلمة المرور ضعيفة جداً. يجب أن تتكون من 6 خانات على الأقل.";
+        return "كلمة المرور ضعيفة جداً. يجب أن تتكون من 8 أحرف على الأقل.";
       case "auth/too-many-requests":
         return "تم إرسال طلبات كثيرة جداً بشكل مؤقت. الرجاء المحاولة لاحقاً.";
       case "auth/network-request-failed":
@@ -212,13 +212,17 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
       setLoadingMessage("جاري إرسال رابط استعادة كلمة المرور...");
       try {
         await sendPasswordResetEmail(auth, trimmedEmail);
-        setSuccessMsg("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني. افحص الوارد وSpam.");
-        setIsResettingPassword(false);
       } catch (error: unknown) {
-        setErrorMsg(getArabicErrorMessage(getFirebaseErrorCode(error)));
-      } finally {
-        setLoading(false);
+        const code = getFirebaseErrorCode(error);
+        if (code === "auth/invalid-email" || code === "auth/too-many-requests" || code === "auth/network-request-failed") {
+          setErrorMsg(getArabicErrorMessage(code));
+          setLoading(false);
+          return;
+        }
       }
+      setSuccessMsg("إذا كان هذا البريد مسجلاً لدينا، فستصلك رسالة استعادة كلمة المرور قريباً. افحص الوارد وSpam.");
+      setIsResettingPassword(false);
+      setLoading(false);
       return;
     }
 
@@ -238,8 +242,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
         if (check.suggestion) setEmailSuggestion(check.suggestion);
         return;
       }
-      if (password.length < 6) {
-        setErrorMsg("كلمة المرور ضعيفة جداً. يجب أن تتكون من 6 خانات على الأقل.");
+      if (password.length < 8) {
+        setErrorMsg("كلمة المرور ضعيفة جداً. يجب أن تتكون من 8 أحرف على الأقل.");
         return;
       }
     }
@@ -278,9 +282,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
       }
     } catch (error: unknown) {
       const code = getFirebaseErrorCode(error);
-      if (code === "auth/email-already-in-use") {
-        setIsRegistering(false);
-      }
       setErrorMsg(getArabicErrorMessage(code));
     } finally {
       setLoading(false);
@@ -534,7 +535,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, theme, onToggleThe
                           onChange={(e) => setPassword(e.target.value)}
                           className="login-input login-input-ltr login-password-input"
                           autoComplete={isRegistering ? "new-password" : "current-password"}
-                          minLength={isRegistering ? 6 : undefined}
+                          minLength={isRegistering ? 8 : undefined}
                           required
                         />
                         <button
