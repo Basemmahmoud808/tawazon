@@ -392,36 +392,6 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
     });
   };
 
-  const tryOptionalFreeGemini = async (userPrompt: string): Promise<string | null> => {
-    const apiKey = (import.meta as any).env?.VITE_GEMINI_API_KEY;
-    if (!apiKey) return null;
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `أنت مساعد تحفيظ قرآن دقيق جداً. القاعدة الصارمة: لا تؤلف أي آية أو حديث أو معلومة من عندك. تحقق من كل رقم آية واسم سورة، وإذا لم تكن متأكداً بنسبة 100% قل بوضوح "لا أملك معلومة مؤكدة عن ذلك". السورة الحالية: ${surahMeta.name} (${surahMeta.ayahCount} آية). سؤال المستخدم: ${userPrompt}`,
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-    } catch {
-      return null;
-    }
-  };
-
   const processUserQuery = async (rawText: string) => {
     const text = rawText.trim();
     if (!text) return;
@@ -799,17 +769,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
       }
     }
 
-    // ── 11. Optional Gemini Free Tier (if user added key) ──
-    setIsTyping(true);
-    const geminiReply = await tryOptionalFreeGemini(text);
-    setIsTyping(false);
-
-    if (geminiReply) {
-      pushMessage({ sender: "bot", text: geminiReply });
-      return;
-    }
-
-    // ── 12. Smart Filter: Only auto-search Quran if query looks like actual Quranic Arabic, else politely guide ──
+    // ── 11. Smart Filter: Only auto-search Quran if query looks like actual Quranic Arabic, else politely guide ──
     const words = norm.split(" ").filter(Boolean);
     const hasColloquial = words.some((w) => COLLOQUIAL_STOPWORDS.includes(w));
     const isOutOfScope =
