@@ -106,7 +106,10 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
       if (allowScroll) {
         const computedPos = window.getComputedStyle(el).position;
         if (computedPos !== "fixed") {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          const r0 = el.getBoundingClientRect();
+          const desiredTop = 20;
+          const targetY = Math.max(0, window.scrollY + r0.top - desiredTop);
+          window.scrollTo({ top: targetY, behavior: "smooth" });
         }
       }
 
@@ -134,8 +137,8 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
       onSwitchMemorizerMode?.(current.memorizerMode);
     }
 
-    const t1 = setTimeout(() => measureTarget(true), 120);
-    const t2 = setTimeout(() => measureTarget(false), 320);
+    const t1 = setTimeout(() => measureTarget(true), 140);
+    const t2 = setTimeout(() => measureTarget(false), 420);
 
     const handleReposition = () => measureTarget(false);
     window.addEventListener("resize", handleReposition);
@@ -164,13 +167,13 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
     zIndex: 10000,
     width: `${cardWidth}px`,
     backgroundColor: "var(--bg-card)",
-    borderRadius: "18px",
-    padding: "18px 18px 16px",
+    borderRadius: "16px",
+    padding: "14px 15px 13px",
     boxShadow: "0 18px 42px rgba(0, 0, 0, 0.28)",
     border: "1.5px solid var(--brand)",
     direction: "rtl",
     textAlign: "right",
-    transition: "top 0.25s ease, left 0.25s ease",
+    transition: "top 0.25s ease, bottom 0.25s ease, left 0.25s ease",
   };
 
   if (rect) {
@@ -182,18 +185,19 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
     tooltipStyle.left = `${clampedLeft}px`;
 
     const spaceBelow = vh - (rect.top + rect.height);
-    if (spaceBelow >= 230) {
-      tooltipStyle.top = `${rect.top + rect.height + 14}px`;
-    } else if (rect.top >= 220) {
-      tooltipStyle.top = `${Math.max(12, rect.top - 216)}px`;
+    const spaceAbove = rect.top;
+    if (spaceBelow >= 195) {
+      tooltipStyle.top = `${rect.top + rect.height + 10}px`;
+    } else if (spaceAbove >= 195) {
+      tooltipStyle.bottom = `${vh - rect.top + 10}px`;
+    } else if (rect.top < vh * 0.45) {
+      tooltipStyle.bottom = "12px";
     } else {
-      tooltipStyle.top = "50%";
-      tooltipStyle.transform = "translateY(-50%)";
+      tooltipStyle.top = "12px";
     }
   } else {
     tooltipStyle.left = `${Math.max(12, (vw - cardWidth) / 2)}px`;
-    tooltipStyle.top = "50%";
-    tooltipStyle.transform = "translateY(-50%)";
+    tooltipStyle.bottom = "16px";
   }
 
   return (
@@ -287,9 +291,9 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
 
         <p
           style={{
-            margin: "0 0 14px",
-            fontSize: "13px",
-            lineHeight: "1.75",
+            margin: "0 0 10px",
+            fontSize: "12.5px",
+            lineHeight: "1.65",
             color: "var(--text-main)",
           }}
         >
@@ -297,7 +301,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
         </p>
 
         {/* Progress Pills */}
-        <div style={{ display: "flex", gap: "6px", marginBottom: "14px" }}>
+        <div style={{ display: "flex", gap: "6px", marginBottom: "10px" }}>
           {STEPS.map((s, idx) => (
             <button
               key={s.target}

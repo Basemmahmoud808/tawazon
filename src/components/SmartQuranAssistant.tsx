@@ -224,6 +224,89 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
     }
   };
 
+  // 3b. Verified Surah Tafsir (Al-Muyassar) — full for short surahs, first 7 ayahs for longer ones
+  const handleSurahTafsir = async (surahNum: number) => {
+    const meta = getSurahByNumber(surahNum);
+    setIsTyping(true);
+    try {
+      const res = await fetch(
+        `https://api.alquran.cloud/v1/surah/${surahNum}/editions/quran-uthmani,ar.muyassar`
+      );
+      if (!res.ok) throw new Error("fetch failed");
+      const json = await res.json();
+      const editions = json?.data;
+      const uAyahs: any[] = editions?.[0]?.ayahs || [];
+      const tAyahs: any[] = editions?.[1]?.ayahs || [];
+      if (uAyahs.length === 0 || tAyahs.length === 0) throw new Error("empty");
+
+      const limit = Math.min(7, uAyahs.length);
+      const lines = uAyahs
+        .slice(0, limit)
+        .map((a, i) => `﴿${a.text}﴾ (${a.numberInSurah})\nالتفسير: ${tAyahs[i]?.text || ""}`)
+        .join("\n\n");
+
+      const moreNote =
+        meta.ayahCount > limit
+          ? `\n\nللاطلاع على تفسير أي آية أخرى في السورة، اكتب مثلاً: «تفسير ${meta.name} ${limit + 1}».`
+          : "";
+
+      pushMessage({
+        sender: "bot",
+        verified: true,
+        text: `تفسير سورة ${meta.name} (التفسير الميسر الموثق):\n\n${lines}${moreNote}`,
+        actionSurah: surahNum,
+        actionLabel: `تسميع سورة ${meta.name}`,
+      });
+    } catch {
+      pushMessage({
+        sender: "bot",
+        text: `تعذر جلب التفسير الموثق لسورة ${meta.name} حالياً.`,
+      });
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  // 3c. Phrase-based or Surah-based Tafsir lookup
+  const handlePhraseOrSurahTafsir = async (rawText: string, mentionedSurahNum?: number) => {
+    const asksWholeSurah = /(?:سورة|سوره)/.test(rawText);
+    const cleanedPhrase = rawText
+      .replace(/[؟?!.,،:؛"'«»()[\]]/g, " ")
+      .replace(/(?:^|\s)(?:تفسير|معنى|معني|شرح|آية|ايه|سورة|سوره|قوله|تعالى|تعالي)(?=\s|$)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!asksWholeSurah && cleanedPhrase.length >= 4) {
+      setIsTyping(true);
+      try {
+        const res = await fetch(
+          `https://api.alquran.cloud/v1/search/${encodeURIComponent(cleanedPhrase)}/all/quran-simple-clean`
+        );
+        if (res.ok) {
+          const json = await res.json();
+          const matches: any[] = json?.data?.matches || [];
+          if (matches.length > 0) {
+            const preferred =
+              (mentionedSurahNum
+                ? matches.find((m) => m.surah?.number === mentionedSurahNum)
+                : null) || matches[0];
+            if (preferred?.surah?.number && preferred?.numberInSurah) {
+              setIsTyping(false);
+              await handleTafsirLookup(preferred.surah.number, preferred.numberInSurah);
+              return;
+            }
+          }
+        }
+      } catch {
+        // Fall through to surah tafsir fallback
+      } finally {
+        setIsTyping(false);
+      }
+    }
+
+    await handleSurahTafsir(mentionedSurahNum || activeSurah);
+  };
+
   // 4. Verified Quran-wide keyword search
   const handleQuranSearch = async (query: string) => {
     setIsTyping(true);
@@ -457,7 +540,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
       pushMessage({
         sender: "bot",
         verified: true,
-        text: `بخصوص المايكروفون في التسميع المباشر:\n• متصفح Brave والمتصفحات المدمجة تحجب خدمة التعرف الصوتي السحابية، مما يمنع عمل المايك.\n• لتشغيل التسميع اللحظي كلمة بكلمة بدون تأخير، افتح الموقع في متصفح Google Chrome أو Microsoft Edge واسمح بصلاحية المايكروفون من شريط العنوان.`,
+        text: `بخصوص المايكروفون في التسميع المباشر:\n• يعمل التسميع المباشر الآن على جميع المتصفحات (Chrome، Edge، Safari، وBrave) عبر بث Gemini Live الصوتي.\n• تأكد من السماح بصلاحية المايكروفون من أيقونة القفل/الإعدادات في شريط العنوان أعلى المتصفح.`,
       });
       return;
     }
@@ -475,7 +558,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
       pushMessage({
         sender: "bot",
         verified: true,
-        text: `يمكنك قراءة المصحف كاملاً (نص عثماني واضح أو صفحات مصحف المدينة 604 صفحة مع التفسير الميسر وحفظ علامة التوقف) بالضغط على تبويب «المصحف» في القائمة العلوية.`,
+        text: `يمكنك قراءة المصحف كاملاً من صفحات مصحف المدينة المنورة (604 صفحة) مع حفظ علامة التوقف والانتقال المباشر لأي سورة أو صفحة بالضغط على تبويب «المصحف» في القائمة.`,
       });
       return;
     }
@@ -595,6 +678,12 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
         await handleTafsirLookup(mentionedSurahs[0].number, Number(loneNum[1]));
         return;
       }
+    }
+
+    // Pattern: "تفسير قل هو الله احد" or "تفسير سورة الإخلاص" or "معنى ..."
+    if (norm.includes("تفسير") || norm.includes("معني") || norm.includes("شرح")) {
+      await handlePhraseOrSurahTafsir(text, mentionedSurahs[0]?.number);
+      return;
     }
 
     // ── 7. Similarities / Mutashabihat ──
