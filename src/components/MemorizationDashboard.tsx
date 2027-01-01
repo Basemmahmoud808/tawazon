@@ -87,8 +87,9 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
         style={{
           padding: "20px",
           borderRadius: "20px",
-          backgroundColor: "var(--gold-light)",
-          border: "1px solid var(--gold-mid)",
+          backgroundColor: "var(--bg-card)",
+          border: "1px solid var(--bg-accent)",
+          boxShadow: "var(--shadow-card)",
           textAlign: "center",
           display: "flex",
           flexDirection: "column",
@@ -96,7 +97,7 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-          <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--gold)", display: "flex", alignItems: "center", gap: "6px" }}>
+          <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--brand)", display: "flex", alignItems: "center", gap: "6px" }}>
             <Sparkles size={14} />
             <span>آية في فضل القرآن</span>
           </span>
@@ -106,12 +107,12 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
               display: "flex",
               alignItems: "center",
               gap: "4px",
-              background: "transparent",
-              border: "1px solid var(--gold)",
+              background: "var(--brand-light)",
+              border: "1px solid var(--bg-accent)",
               borderRadius: "10px",
-              padding: "3px 10px",
+              padding: "4px 10px",
               fontSize: "11px",
-              color: "var(--gold)",
+              color: "var(--brand)",
               fontWeight: "700",
               cursor: "pointer",
             }}
