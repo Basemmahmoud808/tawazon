@@ -1,4 +1,12 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import {
+  getLocalWhisperState,
+  subscribeLocalWhisper,
+  preloadLocalWhisper,
+  transcribeWithLocalWhisper,
+  isBraveBrowserDetected,
+  type LocalWhisperState,
+} from "../utils/localWhisperSingleton";
 
 const TARGET_SAMPLE_RATE = 16000;
 const RMS_THRESHOLD = 0.012;
@@ -79,10 +87,8 @@ export function useUniversalArabicSpeech() {
 
   const voiceProxyUrl: string = (import.meta as any).env?.VITE_VOICE_API_URL || "";
 
+  const [whisperState, setWhisperState] = useState<LocalWhisperState>(getLocalWhisperState);
   const [isListening, setIsListening] = useState(false);
-  const [isModelLoading, setIsModelLoading] = useState(false);
-  const [modelProgress, setModelProgress] = useState(0);
-  const [modelStatusText, setModelStatusText] = useState("");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
@@ -92,102 +98,27 @@ export function useUniversalArabicSpeech() {
   const [error, setError] = useState("");
 
   const recognitionRef = useRef<any>(null);
-  const workerRef = useRef<Worker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
-  const transcribeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingAudioRef = useRef<Float32Array[]>([]);
   const preRollRef = useRef<Float32Array>(new Float32Array(0));
   const speechChunksRef = useRef<Float32Array[]>([]);
   const speechSampleCountRef = useRef(0);
   const isSpeakingRef = useRef(false);
   const lastVoiceTimeRef = useRef(0);
-  const isModelReadyRef = useRef(false);
   const isProcessingRef = useRef(false);
   const activeFallbackRef = useRef(false);
   const useFallbackModeRef = useRef(!isNativeSupported);
   const processNextAudioRef = useRef<() => Promise<void>>(async () => {});
 
-  const clearTranscribeTimeout = useCallback(() => {
-    if (transcribeTimeoutRef.current) {
-      clearTimeout(transcribeTimeoutRef.current);
-      transcribeTimeoutRef.current = null;
-    }
+  useEffect(() => {
+    return subscribeLocalWhisper(setWhisperState);
   }, []);
-
-  const ensureWorker = useCallback(() => {
-    if (workerRef.current) return workerRef.current;
-    const worker = new Worker(
-      new URL("../workers/whisperWorker.ts", import.meta.url),
-      { type: "module" }
-    );
-
-    worker.onmessage = (event: MessageEvent) => {
-      const { type, progress, stage, text, message } = event.data || {};
-      if (type === "progress") {
-        const pct = typeof progress === "number" ? progress : 0;
-        setIsModelLoading(true);
-        setModelProgress(pct);
-        setModelStatusText(`جاري تحميل محرك الصوت المحلي: ${pct}%`);
-      } else if (type === "status") {
-        if (stage === "initializing") {
-          setIsModelLoading(true);
-          setModelProgress(99);
-          setModelStatusText("جاري تهيئة المعالج الصوتي في الذاكرة...");
-        }
-      } else if (type === "ready") {
-        isModelReadyRef.current = true;
-        setIsModelLoading(false);
-        setModelProgress(100);
-        setModelStatusText("");
-        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
-          void processNextAudioRef.current();
-        }
-      } else if (type === "result") {
-        clearTranscribeTimeout();
-        isModelReadyRef.current = true;
-        isProcessingRef.current = false;
-        setIsModelLoading(false);
-        setModelStatusText("");
-        setIsTranscribing(false);
-        if (typeof text === "string" && text.trim()) {
-          setTranscript((prev) => `${prev} ${text.trim()}`.trim());
-        }
-        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
-          void processNextAudioRef.current();
-        }
-      } else if (type === "error") {
-        clearTranscribeTimeout();
-        isProcessingRef.current = false;
-        setIsModelLoading(false);
-        setModelStatusText("");
-        setIsTranscribing(false);
-        setError(message || "تعذر تشغيل محرك الصوت المحلي.");
-      }
-    };
-
-    worker.onerror = (event: ErrorEvent) => {
-      clearTranscribeTimeout();
-      isProcessingRef.current = false;
-      setIsModelLoading(false);
-      setModelStatusText("");
-      setIsTranscribing(false);
-      setError(
-        event?.message
-          ? `خطأ في محرك الصوت المحلي: ${event.message}`
-          : "حدث خطأ غير متوقع في محرك الصوت المحلي."
-      );
-    };
-
-    workerRef.current = worker;
-    return worker;
-  }, [clearTranscribeTimeout]);
 
   const stopPcmCapture = useCallback(() => {
     activeFallbackRef.current = false;
-    clearTranscribeTimeout();
     if (processorNodeRef.current) {
       processorNodeRef.current.onaudioprocess = null;
       try {
@@ -216,7 +147,7 @@ export function useUniversalArabicSpeech() {
     isProcessingRef.current = false;
     setIsTranscribing(false);
     setMicLevel(0);
-  }, [clearTranscribeTimeout]);
+  }, []);
 
   const stopNativeSpeech = useCallback(() => {
     if (recognitionRef.current) {
@@ -273,7 +204,7 @@ export function useUniversalArabicSpeech() {
       return;
     }
 
-    if (!isModelReadyRef.current) {
+    if (!getLocalWhisperState().isReady) {
       pendingAudioRef.current = [samples, ...pendingAudioRef.current].slice(-MAX_QUEUE_SIZE);
       return;
     }
@@ -281,27 +212,31 @@ export function useUniversalArabicSpeech() {
     try {
       isProcessingRef.current = true;
       setIsTranscribing(true);
-      const worker = ensureWorker();
-      clearTranscribeTimeout();
-      transcribeTimeoutRef.current = setTimeout(() => {
-        isProcessingRef.current = false;
-        setIsTranscribing(false);
-        if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
-          void processNextAudioRef.current();
-        }
-      }, TRANSCRIBE_TIMEOUT_MS);
-      const payload = samples.slice();
-      worker.postMessage({ type: "transcribe", audio: payload }, [payload.buffer]);
-    } catch {
-      clearTranscribeTimeout();
+      const text = await transcribeWithLocalWhisper(samples, TRANSCRIBE_TIMEOUT_MS);
+      if (text && activeFallbackRef.current) {
+        setTranscript((prev) => `${prev} ${text}`.trim());
+      }
+    } catch (err: any) {
+      setError(err?.message || "تعذر تحليل الصوت.");
+    } finally {
       isProcessingRef.current = false;
       setIsTranscribing(false);
+      if (pendingAudioRef.current.length > 0 && activeFallbackRef.current) {
+        void processNextAudioRef.current();
+      }
     }
-  }, [voiceProxyUrl, ensureWorker, clearTranscribeTimeout]);
+  }, [voiceProxyUrl]);
 
   useEffect(() => {
     processNextAudioRef.current = processNextAudio;
   }, [processNextAudio]);
+
+  // Flush any queued speech phrases as soon as background model preload finishes
+  useEffect(() => {
+    if (whisperState.isReady && activeFallbackRef.current && pendingAudioRef.current.length > 0) {
+      void processNextAudioRef.current();
+    }
+  }, [whisperState.isReady]);
 
   const enqueuePhrase = useCallback((phrase: Float32Array) => {
     if (phrase.length < MIN_SPEECH_SAMPLES) return;
@@ -323,12 +258,8 @@ export function useUniversalArabicSpeech() {
       return;
     }
 
-    if (!voiceProxyUrl && !isModelReadyRef.current) {
-      const worker = ensureWorker();
-      setIsModelLoading(true);
-      setModelProgress(0);
-      setModelStatusText("جاري تحميل محرك الصوت المحلي: 0%");
-      worker.postMessage({ type: "preload" });
+    if (!voiceProxyUrl && !getLocalWhisperState().isReady) {
+      preloadLocalWhisper();
     }
 
     try {
@@ -360,7 +291,6 @@ export function useUniversalArabicSpeech() {
       const processor = ctx.createScriptProcessor(4096, 1, 1);
       processorNodeRef.current = processor;
 
-      // Route through a muted gain node so ScriptProcessor runs without speaker feedback
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
 
@@ -415,7 +345,6 @@ export function useUniversalArabicSpeech() {
             );
           }
         } else {
-          // Keep a rolling ~250ms pre-roll buffer while silent
           const combined = concatFloat32([preRollRef.current, samples16k]);
           preRollRef.current =
             combined.length > PRE_ROLL_SAMPLES
@@ -439,15 +368,13 @@ export function useUniversalArabicSpeech() {
         setError("تعذر تشغيل المايكروفون. تأكد من توصيل مايكروفون.");
       }
     }
-  }, [voiceProxyUrl, ensureWorker, stopPcmCapture, enqueuePhrase]);
+  }, [voiceProxyUrl, stopPcmCapture, enqueuePhrase]);
 
   const startNativeSpeech = useCallback(async () => {
     setError("");
     setEngineMode("native");
 
-    const isBrave = Boolean(
-      (navigator as any).brave && (await (navigator as any).brave.isBrave?.())
-    );
+    const isBrave = await isBraveBrowserDetected();
     if (isBrave) {
       setIsBraveBrowser(true);
       useFallbackModeRef.current = true;
@@ -493,7 +420,6 @@ export function useUniversalArabicSpeech() {
       } else if (code === "audio-capture") {
         setError("لم يتم العثور على مايكروفون متصل بالجهاز.");
       } else {
-        // Fallback cleanly on network/engine failures
         useFallbackModeRef.current = true;
         void startUniversalVoiceMic();
       }
@@ -510,7 +436,6 @@ export function useUniversalArabicSpeech() {
     };
 
     try {
-      // Do NOT open a second getUserMedia stream here; it steals the mic from SpeechRecognition
       recognitionRef.current = recognition;
       recognition.start();
       setIsListening(true);
@@ -539,28 +464,25 @@ export function useUniversalArabicSpeech() {
     isSpeakingRef.current = false;
   }, []);
 
+  // Keep the persistent singleton worker alive across tab switches
   useEffect(() => {
     return () => {
       stopListening();
-      if (workerRef.current) {
-        workerRef.current.terminate();
-        workerRef.current = null;
-      }
     };
   }, [stopListening]);
 
   return {
     isListening,
-    isModelLoading,
-    modelProgress,
-    modelStatusText,
+    isModelLoading: whisperState.isLoading,
+    modelProgress: whisperState.progress,
+    modelStatusText: whisperState.statusText,
     isTranscribing,
     transcript,
     interimTranscript,
     micLevel,
     engineMode,
     isBraveBrowser,
-    error,
+    error: error || whisperState.error,
     startListening,
     stopListening,
     resetTranscript,

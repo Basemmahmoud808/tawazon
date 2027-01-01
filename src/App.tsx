@@ -9,6 +9,7 @@ import { Login } from "./components/Login";
 import { MemorizationDashboard } from "./components/MemorizationDashboard";
 import { QuranMemorizer } from "./components/QuranMemorizer";
 import { SmartQuranAssistant } from "./components/SmartQuranAssistant";
+import { preloadLocalWhisper } from "./utils/localWhisperSingleton";
 
 // ─── Lazy imports for instant initial load ───────────────────────────────────
 const MushafReader     = lazy(() => import("./components/MushafReader").then((m) => ({ default: m.MushafReader })));
@@ -83,6 +84,16 @@ export default function App() {
     document.body.classList.toggle("dark-mode", theme === "dark");
   }, [theme]);
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+
+  // ── Background preload of local speech engine on site entry ───────────────
+  useEffect(() => {
+    const voiceProxyUrl: string = (import.meta as any).env?.VITE_VOICE_API_URL || "";
+    if (voiceProxyUrl) return;
+    const timer = setTimeout(() => {
+      preloadLocalWhisper();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, []);
 
   // ── Firebase Auth listener ─────────────────────────────────────────────────
   useEffect(() => {
