@@ -227,11 +227,11 @@ export default function App() {
 
   // ── Welcome / Interactive In-Page Tour ────────────────────────────────────
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    try { return !localStorage.getItem("tawazon_tour_v3"); } catch { return true; }
+    try { return !localStorage.getItem("tawazon_tour_v4"); } catch { return true; }
   });
   const handleDismissOnboarding = () => {
     setShowOnboarding(false);
-    try { localStorage.setItem("tawazon_tour_v3", "true"); } catch {}
+    try { localStorage.setItem("tawazon_tour_v4", "true"); } catch {}
   };
 
   // ── Developer Contact ──────────────────────────────────────────────────────
@@ -250,6 +250,7 @@ export default function App() {
         isOpen={showOnboarding}
         onClose={handleDismissOnboarding}
         onSwitchTab={(tab) => setActiveTab(tab)}
+        onSwitchMemorizerMode={(m) => setMemorizerMode(m)}
         onStartReciting={() => {
           handleDismissOnboarding();
           handleOpenSurah(plan.activeSurah, "recite");

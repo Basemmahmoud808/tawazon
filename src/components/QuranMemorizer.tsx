@@ -24,7 +24,6 @@ import { SURAHS, RECITERS, getSurahByNumber } from "../data/surahs";
 import {
   tokenizeAyahWords,
   alignSpokenWithTarget,
-  normalizeQuranicArabic,
   type AlignmentResult,
 } from "../utils/quranSpeech";
 import { useUniversalArabicSpeech } from "../hooks/useUniversalArabicSpeech";
@@ -155,30 +154,6 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
   const [reciteSeconds, setReciteSeconds] = useState(0);
   const activeWordRef = useRef<HTMLButtonElement | null>(null);
 
-  const surahVocabulary = useMemo(() => {
-    const scopeAyahs =
-      reciteScope === "surah"
-        ? ayahs
-        : ayahs.filter(
-            (a) =>
-              a.numberInSurah >= Math.min(rangeStart, rangeEnd) &&
-              a.numberInSurah <= Math.max(rangeStart, rangeEnd)
-          );
-    const seen = new Set<string>();
-    const vocab: string[] = [];
-    for (const a of scopeAyahs) {
-      for (const word of a.text.split(/\s+/)) {
-        const plain = normalizeQuranicArabic(word);
-        if (plain && !seen.has(plain)) {
-          seen.add(plain);
-          vocab.push(plain);
-          if (vocab.length >= 500) return vocab;
-        }
-      }
-    }
-    return vocab;
-  }, [ayahs, reciteScope, rangeStart, rangeEnd]);
-
   const {
     isListening,
     isModelLoading,
@@ -194,7 +169,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     startListening: startSpeechEngine,
     stopListening,
     resetTranscript,
-  } = useUniversalArabicSpeech(`تلاوة القرآن الكريم، سورة ${surahMeta.name}`, surahVocabulary);
+  } = useUniversalArabicSpeech(`تلاوة القرآن الكريم، سورة ${surahMeta.name}`, []);
 
   // Quiz state
   const [quizIndex, setQuizIndex] = useState(0);
@@ -443,6 +418,13 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     }
   }, [alignment.currentIndex, mode, isListening]);
 
+  // Automatically stop Live Recitation when the Surah or selected Ayah range completes
+  useEffect(() => {
+    if (mode === "recite" && isListening && targetWords.length > 0 && alignment.isComplete) {
+      stopListening();
+    }
+  }, [mode, isListening, targetWords.length, alignment.isComplete, stopListening]);
+
   // Automatically record recited & memorized ayahs as the user completes each ayah by voice
   const autoRecordedAyahsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -571,7 +553,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
           </div>
 
           <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <div data-tour="reciter-select" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
               <Volume2 size={16} color="var(--text-muted)" />
               <select
                 value={reciterId}
@@ -1830,6 +1812,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
                 </button>
 
                 <button
+                  data-tour="repeat-settings"
                   onClick={() => setShowRepeatSettings((v) => !v)}
                   style={secondaryPillBtnStyle}
                 >

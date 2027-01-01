@@ -5,12 +5,14 @@ interface OnboardingGuideProps {
   isOpen: boolean;
   onClose: () => void;
   onSwitchTab: (tab: "home" | "memorizer") => void;
+  onSwitchMemorizerMode?: (mode: "memorize" | "recite") => void;
   onStartReciting: () => void;
 }
 
 interface TourStep {
   target: string;
   tab: "home" | "memorizer";
+  memorizerMode?: "memorize" | "recite";
   title: string;
   desc: string;
 }
@@ -42,14 +44,30 @@ const STEPS: TourStep[] = [
     desc: "تعرض السورة التي تحفظها حالياً ونسبة تقدمك فيها، مع أزرار مباشرة للاستماع والتكرار أو الدخول فوراً للتسميع الصوتي المباشر.",
   },
   {
+    target: "reciter-select",
+    tab: "memorizer",
+    memorizerMode: "memorize",
+    title: "اختيار القارئ",
+    desc: "اختر صوت شيخك المفضل من بين 19 قارئاً من كبار القراء للاستماع وضبط النطق والتجويد.",
+  },
+  {
     target: "memorizer-modes",
     tab: "memorizer",
+    memorizerMode: "memorize",
     title: "أوضاع التحفيظ والمراجعة الأربعة",
-    desc: "استمع لـ 19 قارئاً، سمّع بالصوت كلمة بكلمة مع كشف الأخطاء بدقة، اختبر حفظك، وراجع محفوظك ليُحسب تقدمك تلقائياً.",
+    desc: "استمع للآيات، سمّع بالصوت كلمة بكلمة مع كشف الأخطاء بدقة، اختبر حفظك، وراجع محفوظك ليُحسب تقدمك تلقائياً.",
+  },
+  {
+    target: "repeat-settings",
+    tab: "memorizer",
+    memorizerMode: "memorize",
+    title: "إعدادات التكرار والنطاق وسرعة النطق",
+    desc: "حدد نطاق الآيات (من آية إلى آية)، عدد مرات تكرار كل آية أو المقطع، وسرعة النطق والتلاوة التي تناسبك.",
   },
   {
     target: "assistant-fab",
     tab: "memorizer",
+    memorizerMode: "memorize",
     title: "المساعد الذكي الموثق",
     desc: "زر عائم يمكنك سحبه لأي مكان في الشاشة؛ اسأله في أي وقت عن تفسير آية، متشابهات السورة، أو حساب تقدمك.",
   },
@@ -61,6 +79,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
   isOpen,
   onClose,
   onSwitchTab,
+  onSwitchMemorizerMode,
   onStartReciting,
 }) => {
   const [step, setStep] = useState(0);
@@ -111,6 +130,9 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
     if (!isOpen) return;
     const current = STEPS[step];
     onSwitchTab(current.tab);
+    if (current.memorizerMode) {
+      onSwitchMemorizerMode?.(current.memorizerMode);
+    }
 
     const t1 = setTimeout(() => measureTarget(true), 120);
     const t2 = setTimeout(() => measureTarget(false), 320);
@@ -125,7 +147,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
       window.removeEventListener("resize", handleReposition);
       window.removeEventListener("scroll", handleReposition, true);
     };
-  }, [isOpen, step, onSwitchTab, measureTarget]);
+  }, [isOpen, step, onSwitchTab, onSwitchMemorizerMode, measureTarget]);
 
   if (!isOpen) return null;
 

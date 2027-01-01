@@ -121,13 +121,18 @@ export function wordsMatch(expectedNorm: string, spokenNorm: string): boolean {
   if (UTHMANI_IMLAI_MAP[spokenNorm] === expectedNorm) return true;
 
   const maxLen = Math.max(expectedNorm.length, spokenNorm.length);
-  // Require exact match (or explicit Uthmani map) for short words (<= 4 chars)
-  // so distinct words like "الله" and "لله" never falsely match.
-  if (maxLen <= 4) return false;
+  // Strict exact matching (plus explicit Uthmani map) so distinct Quranic words
+  // like "الناس" vs "الخناس" or "الذي" vs "الذين" are never falsely accepted.
+  if (maxLen < 8) return false;
 
   const dist = levenshtein(expectedNorm, spokenNorm);
-  if (maxLen >= 5 && dist <= 1) return true;
-  if (maxLen >= 8 && dist <= 2) return true;
+  if (
+    dist <= 1 &&
+    expectedNorm[0] === spokenNorm[0] &&
+    expectedNorm[expectedNorm.length - 1] === spokenNorm[spokenNorm.length - 1]
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -194,25 +199,13 @@ export function alignSpokenWithTarget(
       continue;
     }
 
-    // Ayah-restart & recent-word forgiveness:
-    // If the user re-reads a word already matched in the current ayah (or last 1–2 matched words),
-    // silently advance past it without adding a false error or locking the verse.
-    let isRestartOrRepeat = false;
-    if (tIdx - 1 >= 0 && wordsMatch(targetWords[tIdx - 1].normalized, spoken)) {
-      isRestartOrRepeat = true;
-    } else if (tIdx - 2 >= 0 && wordsMatch(targetWords[tIdx - 2].normalized, spoken)) {
-      isRestartOrRepeat = true;
-    } else if (expected.ayahNumber !== undefined) {
-      for (let k = tIdx - 1; k >= 0; k--) {
-        if (targetWords[k].ayahNumber !== expected.ayahNumber) break;
-        if (statuses[k] === "correct" && wordsMatch(targetWords[k].normalized, spoken)) {
-          isRestartOrRepeat = true;
-          break;
-        }
-      }
-    }
-
-    if (isRestartOrRepeat) {
+    // Strict stutter forgiveness: only ignore an immediate repeat of the just-matched word
+    // when not in an active error state. Any other mismatch at tIdx is flagged accurately.
+    if (
+      !hasActiveError &&
+      tIdx - 1 >= 0 &&
+      wordsMatch(targetWords[tIdx - 1].normalized, spoken)
+    ) {
       sIdx++;
       continue;
     }
