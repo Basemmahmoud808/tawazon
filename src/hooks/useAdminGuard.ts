@@ -2,8 +2,6 @@ import { useState, useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 
-const ADMIN_EMAIL = "basemmahmoud545@gmail.com";
-
 export function useAdminGuard(): boolean {
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -12,11 +10,31 @@ export function useAdminGuard(): boolean {
       setIsAdmin(false);
       return;
     }
-    // Reactive: re-runs whenever Firebase auth state changes
+
+    let cancelled = false;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setIsAdmin(!!user && user.email === ADMIN_EMAIL);
+      if (!user || !user.emailVerified) {
+        setIsAdmin(false);
+        return;
+      }
+      user
+        .getIdTokenResult()
+        .then((tokenResult) => {
+          if (!cancelled) {
+            setIsAdmin(tokenResult.claims.admin === true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsAdmin(false);
+          }
+        });
     });
-    return () => unsubscribe();
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   return isAdmin;
