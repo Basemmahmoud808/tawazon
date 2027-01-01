@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
-import { BookOpen, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield, LogIn, LogOut, Bell, Sun, Moon, User, HelpCircle } from "lucide-react";
+import { BookOpen, X, MessageSquare, Mail, CheckCircle2, Home, Mic, Calendar, Clock, Sparkles, Shield, LogOut, Sun, Moon, User } from "lucide-react";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useAdminGuard } from "./hooks/useAdminGuard";
 import { useQuranMemorization } from "./hooks/useQuranMemorization";
@@ -73,7 +73,7 @@ export default function App() {
   );
 
   // ── Notifications (including missed-day & custom reminder time) ────────────
-  const { notificationsEnabled, toggleNotifications } = useNotifications(
+  useNotifications(
     isLoggedIn,
     plan.todayMemorizedCount,
     plan.dailyTargetAyahs,
@@ -228,86 +228,58 @@ export default function App() {
         }}
       />
 
-      {/* ── Top Split Bar: Account (right) & Utilities (left) ── */}
+      {/* ── Top Split Bar: Account Icon (right) & Theme + Developer (left) ── */}
       <div className="top-split-bar" data-tour="auth-bar">
-        {userId === "guest" ? (
-          <button
-            className="top-split-login-btn"
-            onClick={handleLogout}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "9px 18px",
-              minHeight: "44px",
-              borderRadius: "999px",
-              border: "none",
-              backgroundColor: "var(--brand)",
-              color: "#FFFFFF",
-              fontSize: "13px",
-              fontWeight: "700",
-              cursor: "pointer",
-              boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-            title="سجّل دخولك لحفظ تقدمك ومزامنته عبر أجهزتك"
-          >
-            <LogIn size={15} />
-            <span>تسجيل الدخول</span>
-          </button>
-        ) : (
-          <div className="top-split-pill" style={{ gap: "8px", padding: "5px 6px 5px 8px", minWidth: 0 }}>
-            <div style={{ ...userAvatarCircleMini, flexShrink: 0, width: "32px", height: "32px", fontSize: "13px" }}>
-              {userName?.trim() ? userName.trim().charAt(0) : <User size={15} />}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "110px" }}>
-              <span style={{ fontSize: "12px", fontWeight: "800", color: "var(--text-main)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {userName || "حافظ توازن"}
-              </span>
-              <span className="top-split-sub" style={{ fontSize: "10px", color: "var(--brand)", fontWeight: "700", display: "flex", alignItems: "center", gap: "4px" }}>
-                <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "#22C55E", display: "inline-block" }} />
-                <span>حساب متزامن</span>
-              </span>
-            </div>
-            <button
-              onClick={handleLogout}
+        <button
+          onClick={handleLogout}
+          style={{
+            position: "relative",
+            width: "38px",
+            height: "38px",
+            borderRadius: "50%",
+            border: "none",
+            backgroundColor: "var(--brand)",
+            color: "#FFFFFF",
+            boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            fontWeight: "800",
+            fontSize: "15px",
+            flexShrink: 0,
+          }}
+          title={
+            userId === "guest"
+              ? "تسجيل الدخول"
+              : userName
+              ? `${userName} — تسجيل الخروج`
+              : "الحساب"
+          }
+          aria-label={userId === "guest" ? "تسجيل الدخول" : "الحساب"}
+        >
+          {userId !== "guest" && userName?.trim() ? (
+            userName.trim().charAt(0)
+          ) : (
+            <User size={18} />
+          )}
+          {userId !== "guest" && (
+            <span
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "4px",
-                padding: "6px 8px",
-                borderRadius: "999px",
-                border: "1px solid var(--bg-accent)",
-                backgroundColor: "var(--bg-primary)",
-                color: "var(--text-muted)",
-                fontSize: "11px",
-                fontWeight: "700",
-                cursor: "pointer",
-                flexShrink: 0,
+                position: "absolute",
+                bottom: "0",
+                left: "0",
+                width: "9px",
+                height: "9px",
+                borderRadius: "50%",
+                backgroundColor: "#22C55E",
+                border: "1.5px solid var(--bg-primary)",
               }}
-              title="تسجيل الخروج"
-            >
-              <LogOut size={13} />
-              <span className="top-split-logout-text">خروج</span>
-            </button>
-          </div>
-        )}
+            />
+          )}
+        </button>
 
         <div className="top-split-pill" style={{ flexShrink: 0 }}>
-          <button
-            className="top-split-icon-btn"
-            onClick={toggleNotifications}
-            style={{
-              ...cardHeaderIconBtnStyle,
-              borderColor: notificationsEnabled ? "var(--brand)" : "var(--bg-accent)",
-              backgroundColor: notificationsEnabled ? "var(--brand-light)" : "var(--bg-primary)",
-              color: notificationsEnabled ? "var(--brand)" : "var(--text-muted)",
-            }}
-            title={notificationsEnabled ? "إيقاف الإشعارات" : "تفعيل الإشعارات"}
-          >
-            <Bell size={16} />
-          </button>
           <button
             className="top-split-icon-btn"
             onClick={toggleTheme}
@@ -316,19 +288,9 @@ export default function App() {
               backgroundColor: "var(--bg-primary)",
             }}
             title={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
+            aria-label={theme === "dark" ? "الوضع النهاري" : "الوضع الليلي"}
           >
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-          <button
-            className="top-split-icon-btn"
-            onClick={() => setShowOnboarding(true)}
-            style={{
-              ...cardHeaderIconBtnStyle,
-              backgroundColor: "var(--bg-primary)",
-            }}
-            title="دليل الاستخدام"
-          >
-            <HelpCircle size={16} />
           </button>
           <button
             className="top-split-icon-btn"
@@ -338,6 +300,7 @@ export default function App() {
               backgroundColor: "var(--bg-primary)",
             }}
             title="تواصل مع المطور"
+            aria-label="تواصل مع المطور"
           >
             <MessageSquare size={16} />
           </button>
@@ -527,6 +490,11 @@ export default function App() {
             <h3 style={{ margin: "0 0 8px", color: "var(--text-main)", fontSize: "18px", fontWeight: "900", fontFamily: "Thmanyah Serif Display, serif" }}>
               تسجيل الخروج
             </h3>
+            {userName?.trim() && (
+              <p style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: "800", color: "var(--brand)" }}>
+                {userName}
+              </p>
+            )}
             <p style={{ margin: "0 0 22px", fontSize: "13px", lineHeight: "1.7", color: "var(--text-muted)" }}>
               هل ترغب في تسجيل الخروج من حسابك؟ تقدمك محفوظ في السحابة ويمكنك العودة في أي وقت.
             </p>
@@ -641,21 +609,6 @@ export default function App() {
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
-const userAvatarCircleMini: React.CSSProperties = {
-  width: "36px",
-  height: "36px",
-  borderRadius: "50%",
-  backgroundColor: "var(--brand)",
-  color: "white",
-  fontWeight: "800",
-  fontSize: "14px",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  cursor: "pointer",
-  boxShadow: "0 4px 10px rgba(17,91,61,0.15)",
-};
-
 const cardHeaderIconBtnStyle: React.CSSProperties = {
   background: "transparent",
   border: "1px solid var(--bg-accent)",
