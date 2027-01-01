@@ -1,296 +1,290 @@
-import React, { useState, useEffect } from "react";
-import {
-  BookOpen,
-  Mic,
-  RotateCcw,
-  HeartHandshake,
-  ChevronRight,
-  ChevronLeft,
-  X,
-} from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import { ChevronRight, ChevronLeft, X, Mic } from "lucide-react";
 
 interface OnboardingGuideProps {
   isOpen: boolean;
   onClose: () => void;
+  onSwitchTab: (tab: "home" | "memorizer") => void;
   onStartReciting: () => void;
 }
 
-const STEPS = [
+interface TourStep {
+  target: string;
+  tab: "home" | "memorizer";
+  title: string;
+  desc: string;
+}
+
+interface SpotlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+const STEPS: TourStep[] = [
   {
-    title: "أهلاً بك في توازن",
-    desc: "رفيقك الذكي لحفظ القرآن الكريم والتلاوة والمراجعة في مكان واحد — مجاني بالكامل، يعمل على الهاتف والكمبيوتر، وبدون إعلانات.",
-    badge: "الخطوة 1 من 4",
-    accentBg: "var(--brand-light)",
-    accentColor: "var(--brand)",
-    Icon: BookOpen,
+    target: "nav-tabs",
+    tab: "home",
+    title: "شريط التنقل الرئيسي",
+    desc: "من هنا تتنقل بسهولة بين الرئيسية، التحفيظ والتسميع، مصحف المدينة المنورة، خطة الحفظ، مواقيت الصلاة، والأذكار.",
   },
   {
-    title: "الحفظ والتسميع الصوتي المباشر",
-    desc: "اختر أي سورة واستمع لها بصوت 19 قارئاً، ثم افتح «التسميع الصوتي المباشر» واقرأ بصوتك. لن تظهر الكلمة إلا عند نطقها الصحيح، وعند الخطأ أعد قراءتها فتُصحَّح فوراً.",
-    badge: "الخطوة 2 من 4",
-    accentBg: "rgba(34, 197, 94, 0.14)",
-    accentColor: "#15803D",
-    Icon: Mic,
+    target: "auth-bar",
+    tab: "home",
+    title: "حسابك وإعدادات الموقع",
+    desc: "سجّل دخولك لحفظ تقدمك سحابياً ومزامنته على كل أجهزتك، وتحكم في الإشعارات، الوضع الليلي، أو أعد فتح هذا الدليل من علامة الاستفهام.",
   },
   {
-    title: "المراجعة الذكية وحساب التقدم تلقائياً",
-    desc: "يحسب الموقع تلقائياً كم آية حفظت وسمّعت وراجعت، ويذكّرك بمواعيد المراجعة المتباعدة. كما يمكنك القراءة من مصحف المدينة المنورة وسؤال المساعد الذكي الموثق.",
-    badge: "الخطوة 3 من 4",
-    accentBg: "var(--gold-light)",
-    accentColor: "var(--gold)",
-    Icon: RotateCcw,
+    target: "hero-card",
+    tab: "home",
+    title: "سورتك الحالية ونسبة الإنجاز",
+    desc: "تعرض السورة التي تحفظها حالياً ونسبة تقدمك فيها، مع أزرار مباشرة للاستماع والتكرار أو الدخول فوراً للتسميع الصوتي المباشر.",
   },
   {
-    title: "دعاء بدء الحفظ والانطلاق",
-    desc: "«اللهم افتح لي أبواب حكمتك، وانشر عليّ رحمتك، وذكّرني ما نسيت يا ذا الجلال والإكرام» — ابدأ رحلتك الآن بثبات وإتقان.",
-    badge: "الخطوة 4 من 4",
-    accentBg: "var(--brand-light)",
-    accentColor: "var(--brand)",
-    Icon: HeartHandshake,
+    target: "memorizer-modes",
+    tab: "memorizer",
+    title: "أوضاع التحفيظ والمراجعة الأربعة",
+    desc: "استمع لـ 19 قارئاً، سمّع بالصوت كلمة بكلمة مع كشف الأخطاء بدقة، اختبر حفظك، وراجع محفوظك ليُحسب تقدمك تلقائياً.",
   },
-] as const;
+  {
+    target: "assistant-fab",
+    tab: "memorizer",
+    title: "المساعد الذكي الموثق",
+    desc: "زر عائم يمكنك سحبه لأي مكان في الشاشة؛ اسأله في أي وقت عن تفسير آية، متشابهات السورة، أو حساب تقدمك.",
+  },
+];
+
+const SPOTLIGHT_PAD = 6;
 
 export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
   isOpen,
   onClose,
+  onSwitchTab,
   onStartReciting,
 }) => {
   const [step, setStep] = useState(0);
+  const [rect, setRect] = useState<SpotlightRect | null>(null);
 
   useEffect(() => {
-    if (isOpen) setStep(0);
+    if (isOpen) {
+      setStep(0);
+    } else {
+      setRect(null);
+    }
   }, [isOpen]);
+
+  const measureTarget = useCallback(
+    (allowScroll: boolean) => {
+      if (!isOpen) return;
+      const current = STEPS[step];
+      const el = document.querySelector(`[data-tour="${current.target}"]`) as HTMLElement | null;
+      if (!el) {
+        setRect(null);
+        return;
+      }
+
+      if (allowScroll) {
+        const computedPos = window.getComputedStyle(el).position;
+        if (computedPos !== "fixed") {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) {
+        setRect(null);
+        return;
+      }
+
+      const top = Math.max(4, r.top - SPOTLIGHT_PAD);
+      const left = Math.max(4, r.left - SPOTLIGHT_PAD);
+      const width = Math.min(window.innerWidth - left - 4, r.width + SPOTLIGHT_PAD * 2);
+      const height = Math.min(window.innerHeight - top - 4, r.height + SPOTLIGHT_PAD * 2);
+
+      setRect({ top, left, width, height });
+    },
+    [isOpen, step]
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const current = STEPS[step];
+    onSwitchTab(current.tab);
+
+    const t1 = setTimeout(() => measureTarget(true), 120);
+    const t2 = setTimeout(() => measureTarget(false), 320);
+
+    const handleReposition = () => measureTarget(false);
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, true);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition, true);
+    };
+  }, [isOpen, step, onSwitchTab, measureTarget]);
 
   if (!isOpen) return null;
 
   const current = STEPS[step];
-  const Icon = current.Icon;
   const isLast = step === STEPS.length - 1;
 
+  // Compute responsive tooltip position anchored near the spotlight rect
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const cardWidth = Math.min(350, vw - 24);
+
+  const tooltipStyle: React.CSSProperties = {
+    position: "fixed",
+    zIndex: 10000,
+    width: `${cardWidth}px`,
+    backgroundColor: "var(--bg-card)",
+    borderRadius: "18px",
+    padding: "18px 18px 16px",
+    boxShadow: "0 18px 42px rgba(0, 0, 0, 0.28)",
+    border: "1.5px solid var(--brand)",
+    direction: "rtl",
+    textAlign: "right",
+    transition: "top 0.25s ease, left 0.25s ease",
+  };
+
+  if (rect) {
+    const targetCenterX = rect.left + rect.width / 2;
+    const clampedLeft = Math.max(
+      12,
+      Math.min(vw - cardWidth - 12, targetCenterX - cardWidth / 2)
+    );
+    tooltipStyle.left = `${clampedLeft}px`;
+
+    const spaceBelow = vh - (rect.top + rect.height);
+    if (spaceBelow >= 230) {
+      tooltipStyle.top = `${rect.top + rect.height + 14}px`;
+    } else if (rect.top >= 220) {
+      tooltipStyle.top = `${Math.max(12, rect.top - 216)}px`;
+    } else {
+      tooltipStyle.top = "50%";
+      tooltipStyle.transform = "translateY(-50%)";
+    }
+  } else {
+    tooltipStyle.left = `${Math.max(12, (vw - cardWidth) / 2)}px`;
+    tooltipStyle.top = "50%";
+    tooltipStyle.transform = "translateY(-50%)";
+  }
+
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        backgroundColor: "rgba(0, 0, 0, 0.62)",
-        backdropFilter: "blur(8px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 10000,
-        padding: "16px",
-        direction: "rtl",
-      }}
-    >
+    <>
+      {/* Backdrop click blocker */}
       <div
         style={{
-          position: "relative",
-          backgroundColor: "var(--bg-card)",
-          borderRadius: "24px",
-          padding: "28px 24px 22px",
-          maxWidth: "460px",
-          width: "100%",
-          maxHeight: "90vh",
-          overflowY: "auto",
-          boxShadow: "0 20px 44px rgba(0, 0, 0, 0.22)",
-          border: "1.5px solid var(--bg-accent)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          textAlign: "center",
+          position: "fixed",
+          inset: 0,
+          zIndex: 9998,
+          backgroundColor: rect ? "transparent" : "rgba(0, 0, 0, 0.58)",
         }}
-      >
-        {/* Top Skip / Close button */}
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            position: "absolute",
-            top: "14px",
-            left: "14px",
-            display: "flex",
-            alignItems: "center",
-            gap: "4px",
-            padding: "6px 10px",
-            borderRadius: "999px",
-            border: "1px solid var(--bg-accent)",
-            backgroundColor: "var(--bg-primary)",
-            color: "var(--text-muted)",
-            fontSize: "12px",
-            fontWeight: "700",
-            cursor: "pointer",
-          }}
-          title="تخطي الدليل"
-        >
-          <span>تخطي</span>
-          <X size={14} />
-        </button>
+      />
 
-        {/* Step Badge */}
-        <span
-          style={{
-            padding: "4px 12px",
-            borderRadius: "999px",
-            backgroundColor: "var(--bg-primary)",
-            border: "1px solid var(--bg-accent)",
-            color: "var(--text-muted)",
-            fontSize: "11px",
-            fontWeight: "800",
-            marginBottom: "14px",
-          }}
-        >
-          {current.badge}
-        </span>
-
-        {/* Icon */}
+      {/* Live Spotlight Cutout */}
+      {rect && (
         <div
           style={{
-            width: "68px",
-            height: "68px",
-            borderRadius: "20px",
-            backgroundColor: current.accentBg,
-            color: current.accentColor,
+            position: "fixed",
+            top: `${rect.top}px`,
+            left: `${rect.left}px`,
+            width: `${rect.width}px`,
+            height: `${rect.height}px`,
+            zIndex: 9999,
+            pointerEvents: "none",
+            borderRadius: "16px",
+            border: "2.5px solid #22C55E",
+            boxShadow:
+              "0 0 0 9999px rgba(0, 0, 0, 0.58), 0 0 24px rgba(34, 197, 94, 0.45)",
+            transition: "all 0.25s ease",
+          }}
+        />
+      )}
+
+      {/* Floating Tooltip Card */}
+      <div style={tooltipStyle}>
+        <div
+          style={{
             display: "flex",
+            justifyContent: "space-between",
             alignItems: "center",
-            justifyContent: "center",
-            marginBottom: "14px",
+            marginBottom: "10px",
           }}
         >
-          <Icon size={34} />
+          <span
+            style={{
+              padding: "3px 10px",
+              borderRadius: "999px",
+              backgroundColor: "var(--brand-light)",
+              color: "var(--brand)",
+              fontSize: "11px",
+              fontWeight: "800",
+            }}
+          >
+            {step + 1} / {STEPS.length}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "4px 9px",
+              borderRadius: "999px",
+              border: "1px solid var(--bg-accent)",
+              backgroundColor: "var(--bg-primary)",
+              color: "var(--text-muted)",
+              fontSize: "11px",
+              fontWeight: "700",
+              cursor: "pointer",
+            }}
+            title="تخطي الجولة"
+          >
+            <span>تخطي</span>
+            <X size={13} />
+          </button>
         </div>
 
-        {/* Title */}
-        <h3
+        <h4
           style={{
-            margin: "0 0 10px",
+            margin: "0 0 6px",
             color: "var(--brand)",
-            fontSize: "20px",
+            fontSize: "16px",
             fontWeight: "900",
             fontFamily: "Thmanyah Serif Display, serif",
           }}
         >
           {current.title}
-        </h3>
+        </h4>
 
-        {/* Description */}
         <p
           style={{
-            margin: "0 0 22px",
-            fontSize: "14px",
-            lineHeight: "1.85",
+            margin: "0 0 14px",
+            fontSize: "13px",
+            lineHeight: "1.75",
             color: "var(--text-main)",
           }}
         >
           {current.desc}
         </p>
 
-        {/* Action Buttons */}
-        {isLast ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%" }}>
-            <button
-              type="button"
-              onClick={onStartReciting}
-              style={{
-                width: "100%",
-                padding: "13px 18px",
-                borderRadius: "14px",
-                backgroundColor: "var(--brand)",
-                color: "#FFFFFF",
-                border: "none",
-                fontSize: "14px",
-                fontWeight: "900",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "8px",
-                boxShadow: "0 6px 16px rgba(17, 91, 61, 0.25)",
-              }}
-            >
-              <Mic size={18} />
-              <span>ابدأ التسميع الآن</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                width: "100%",
-                padding: "11px 18px",
-                borderRadius: "14px",
-                backgroundColor: "var(--bg-primary)",
-                color: "var(--text-main)",
-                border: "1px solid var(--bg-accent)",
-                fontSize: "13px",
-                fontWeight: "800",
-                cursor: "pointer",
-              }}
-            >
-              تصفح الرئيسية
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: "10px", width: "100%" }}>
-            <button
-              type="button"
-              onClick={() => setStep((s) => Math.max(0, s - 1))}
-              disabled={step === 0}
-              style={{
-                flex: 1,
-                padding: "12px 14px",
-                borderRadius: "14px",
-                backgroundColor: "var(--bg-primary)",
-                color: "var(--text-main)",
-                border: "1px solid var(--bg-accent)",
-                fontSize: "13px",
-                fontWeight: "800",
-                cursor: step === 0 ? "default" : "pointer",
-                opacity: step === 0 ? 0.45 : 1,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "6px",
-              }}
-            >
-              <ChevronRight size={16} />
-              <span>السابق</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
-              style={{
-                flex: 1.6,
-                padding: "12px 16px",
-                borderRadius: "14px",
-                backgroundColor: "var(--brand)",
-                color: "#FFFFFF",
-                border: "none",
-                fontSize: "14px",
-                fontWeight: "900",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "6px",
-                boxShadow: "0 4px 12px rgba(17, 91, 61, 0.22)",
-              }}
-            >
-              <span>التالي</span>
-              <ChevronLeft size={16} />
-            </button>
-          </div>
-        )}
-
         {/* Progress Pills */}
-        <div style={{ display: "flex", gap: "8px", justifyContent: "center", marginTop: "18px" }}>
+        <div style={{ display: "flex", gap: "6px", marginBottom: "14px" }}>
           {STEPS.map((s, idx) => (
             <button
-              key={s.title}
+              key={s.target}
               type="button"
               onClick={() => setStep(idx)}
-              aria-label={`الانتقال إلى ${s.badge}`}
+              aria-label={`الخطوة ${idx + 1}: ${s.title}`}
               style={{
-                width: idx === step ? "24px" : "8px",
-                height: "8px",
+                width: idx === step ? "22px" : "8px",
+                height: "7px",
                 borderRadius: "999px",
                 border: "none",
                 padding: 0,
@@ -301,7 +295,100 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
             />
           ))}
         </div>
+
+        {isLast ? (
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={onStartReciting}
+              style={{
+                flex: 1.5,
+                padding: "10px 12px",
+                borderRadius: "12px",
+                backgroundColor: "var(--brand)",
+                color: "#FFFFFF",
+                border: "none",
+                fontSize: "13px",
+                fontWeight: "800",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+              }}
+            >
+              <Mic size={15} />
+              <span>ابدأ التسميع الآن</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                flex: 1,
+                padding: "10px 12px",
+                borderRadius: "12px",
+                backgroundColor: "var(--bg-primary)",
+                color: "var(--text-main)",
+                border: "1px solid var(--bg-accent)",
+                fontSize: "12px",
+                fontWeight: "800",
+                cursor: "pointer",
+              }}
+            >
+              إنهاء الجولة
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.max(0, s - 1))}
+              disabled={step === 0}
+              style={{
+                flex: 1,
+                padding: "9px 10px",
+                borderRadius: "12px",
+                backgroundColor: "var(--bg-primary)",
+                color: "var(--text-main)",
+                border: "1px solid var(--bg-accent)",
+                fontSize: "12px",
+                fontWeight: "800",
+                cursor: step === 0 ? "default" : "pointer",
+                opacity: step === 0 ? 0.45 : 1,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "4px",
+              }}
+            >
+              <ChevronRight size={15} />
+              <span>السابق</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+              style={{
+                flex: 1.5,
+                padding: "9px 12px",
+                borderRadius: "12px",
+                backgroundColor: "var(--brand)",
+                color: "#FFFFFF",
+                border: "none",
+                fontSize: "13px",
+                fontWeight: "800",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "4px",
+              }}
+            >
+              <span>التالي</span>
+              <ChevronLeft size={15} />
+            </button>
+          </div>
+        )}
       </div>
-    </div>
+    </>
   );
 };

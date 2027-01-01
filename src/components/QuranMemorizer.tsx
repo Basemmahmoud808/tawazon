@@ -149,12 +149,10 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
 
   // Live Voice Recitation state (Tarteel-style continuous Mushaf recitation)
   const [reciteScope, setReciteScope] = useState<"surah" | "range">("surah");
-  const [autoSpeakCorrection, setAutoSpeakCorrection] = useState(true);
   const [hideWordsInRecite, setHideWordsInRecite] = useState(true);
   const [manualRevealedIndices, setManualRevealedIndices] = useState<Set<number>>(new Set());
   const [showMistakesPanel, setShowMistakesPanel] = useState(false);
   const [reciteSeconds, setReciteSeconds] = useState(0);
-  const lastSpokenMistakeKeyRef = useRef<string>("");
   const activeWordRef = useRef<HTMLButtonElement | null>(null);
 
   const surahVocabulary = useMemo(() => {
@@ -220,7 +218,6 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     setManualRevealedIndices(new Set());
     setShowMistakesPanel(false);
     setReciteSeconds(0);
-    lastSpokenMistakeKeyRef.current = "";
     setIsPlaying(false);
     setActiveAyahNum(null);
     setAyahRepeatDone(0);
@@ -465,20 +462,6 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     }
   }, [alignment.currentIndex, ayahWordOffsets, mode, onRecordRecitedAyah, reciteAyahs, surahNumber, tokenizedByAyah]);
 
-  // Auto-speak correction when a mistake is confirmed in final transcript
-  useEffect(() => {
-    if (!autoSpeakCorrection || mode !== "recite" || !spokenTranscript.trim()) return;
-    const finalAlignment = alignSpokenWithTarget(targetWords, spokenTranscript);
-    if (finalAlignment.hasActiveError && finalAlignment.currentIndex < targetWords.length) {
-      const expectedWord = targetWords[finalAlignment.currentIndex];
-      const key = `${surahNumber}_${expectedWord.index}_${finalAlignment.activeErrorSpoken}`;
-      if (lastSpokenMistakeKeyRef.current !== key) {
-        lastSpokenMistakeKeyRef.current = key;
-        speakArabicWord(expectedWord.original);
-      }
-    }
-  }, [spokenTranscript, targetWords, surahNumber, autoSpeakCorrection, mode]);
-
   const startListening = useCallback(() => {
     handleStopAudio();
     startSpeechEngine();
@@ -491,7 +474,6 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
     setManualRevealedIndices(new Set());
     setReciteSeconds(0);
     setShowMistakesPanel(false);
-    lastSpokenMistakeKeyRef.current = "";
   };
 
   const formatTimer = (secs: number) => {
@@ -730,6 +712,7 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
 
         {/* Clear 4-Mode Tabs */}
         <div
+          data-tour="memorizer-modes"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
@@ -858,18 +841,6 @@ export const QuranMemorizer: React.FC<QuranMemorizerProps> = ({
               </div>
 
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-                <button
-                  onClick={() => setAutoSpeakCorrection((v) => !v)}
-                  style={{
-                    ...secondaryPillBtnStyle,
-                    borderColor: autoSpeakCorrection ? "var(--brand)" : "var(--bg-accent)",
-                    color: autoSpeakCorrection ? "var(--brand)" : "var(--text-muted)",
-                  }}
-                >
-                  <Volume2 size={15} />
-                  <span>نطق التصحيح تلقائياً: {autoSpeakCorrection ? "مفعل" : "متوقف"}</span>
-                </button>
-
                 <span style={{ fontSize: "13px", fontWeight: "800", color: alignment.accuracy >= 85 ? "var(--brand)" : "#DC2626" }}>
                   الدقة: {alignment.accuracy}%
                 </span>

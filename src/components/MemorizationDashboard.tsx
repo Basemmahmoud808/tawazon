@@ -91,6 +91,7 @@ export const MemorizationDashboard: React.FC<MemorizationDashboardProps> = ({
     <div style={{ display: "flex", flexDirection: "column", gap: "20px", width: "100%" }}>
       {/* ── Hero Resume Memorization Card ── */}
       <div
+        data-tour="hero-card"
         className="card"
         style={{
           background: "linear-gradient(135deg, #115B3D 0%, #0B3E29 100%)",

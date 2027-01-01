@@ -147,6 +147,7 @@ export function alignSpokenWithTarget(
   const total = targetWords.length;
   const statuses: WordMatchStatus[] = Array(total).fill("pending");
   const mistakes: WordMistake[] = [];
+  const mistakeIndexMap = new Map<number, number>();
 
   const spokenTokens = normalizeQuranicArabic(spokenTranscript)
     .split(" ")
@@ -216,15 +217,35 @@ export function alignSpokenWithTarget(
       continue;
     }
 
-    // Wrong word spoken at tIdx: mark tIdx wrong & wait strictly for self-correction
+    // Ignore unfinished partial word prefix still being spoken live at the tail
+    if (
+      sIdx === spokenTokens.length - 1 &&
+      spoken.length >= 1 &&
+      expected.normalized.startsWith(spoken)
+    ) {
+      sIdx++;
+      continue;
+    }
+
+    // Wrong word spoken at tIdx: mark tIdx wrong & count at most ONE mistake per target word
     hasActiveError = true;
     activeErrorSpoken = spoken;
-    mistakes.push({
-      index: tIdx,
-      expected: expected.original,
-      spoken,
-      ayahNumber: expected.ayahNumber,
-    });
+    if (!mistakeIndexMap.has(tIdx)) {
+      mistakes.push({
+        index: tIdx,
+        expected: expected.original,
+        spoken,
+        ayahNumber: expected.ayahNumber,
+      });
+      mistakeIndexMap.set(tIdx, mistakes.length - 1);
+    } else {
+      const existingIdx = mistakeIndexMap.get(tIdx)!;
+      const existingSpoken = mistakes[existingIdx].spoken;
+      const parts = existingSpoken.split(" ").filter(Boolean);
+      if (parts.length < 4 && parts[parts.length - 1] !== spoken) {
+        mistakes[existingIdx].spoken = `${existingSpoken} ${spoken}`;
+      }
+    }
     sIdx++;
   }
 

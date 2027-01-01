@@ -225,13 +225,13 @@ export default function App() {
     setShowAuthModal(true);
   };
 
-  // ── Welcome / Interactive Onboarding Guide ────────────────────────────────
+  // ── Welcome / Interactive In-Page Tour ────────────────────────────────────
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    try { return !localStorage.getItem("tawazon_onboarding_guide_v2"); } catch { return true; }
+    try { return !localStorage.getItem("tawazon_tour_v3"); } catch { return true; }
   });
   const handleDismissOnboarding = () => {
     setShowOnboarding(false);
-    try { localStorage.setItem("tawazon_onboarding_guide_v2", "true"); } catch {}
+    try { localStorage.setItem("tawazon_tour_v3", "true"); } catch {}
   };
 
   // ── Developer Contact ──────────────────────────────────────────────────────
@@ -245,10 +245,11 @@ export default function App() {
 
   return (
     <div className="app-container">
-      {/* ── Interactive 4-Step Onboarding Guide ── */}
+      {/* ── Interactive In-Page Spotlight Tour ── */}
       <OnboardingGuide
         isOpen={showOnboarding}
         onClose={handleDismissOnboarding}
+        onSwitchTab={(tab) => setActiveTab(tab)}
         onStartReciting={() => {
           handleDismissOnboarding();
           handleOpenSurah(plan.activeSurah, "recite");
@@ -266,7 +267,7 @@ export default function App() {
       </div>
 
       {/* ── Navigation ── */}
-      <nav className="nav-links">
+      <nav className="nav-links" data-tour="nav-tabs">
         {[
           { id: "home",      label: "الرئيسية", Icon: Home },
           { id: "memorizer", label: "التحفيظ",  Icon: Mic },
@@ -297,7 +298,7 @@ export default function App() {
 
       {/* ── Top Professional Account & Utility Bar ── */}
       <div style={utilityBarContainerStyle}>
-        <div style={cardHeaderBarStyle}>
+        <div style={cardHeaderBarStyle} data-tour="auth-bar">
           {userId === "guest" ? (
             <button
               onClick={handleLogout}

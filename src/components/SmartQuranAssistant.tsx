@@ -812,6 +812,7 @@ export const SmartQuranAssistant: React.FC<SmartQuranAssistantProps> = ({
   return (
     <>
       <div
+        data-tour="assistant-fab"
         style={{
           position: "fixed",
           left: `${pos.x}px`,
