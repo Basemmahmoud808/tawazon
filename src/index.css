@@ -1659,3 +1659,30 @@ button, a, select, input {
     margin-top: 2px !important;
   }
 }
+
+/* ── Madinah Mushaf Page Contrast (Light & Dark Mode) ───────────────────── */
+.mushaf-page-card {
+  padding: 26px 24px;
+}
+
+.mushaf-page-img {
+  background-color: #FFFDF7;
+  padding: 10px;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+body.dark-mode .mushaf-page-img {
+  background-color: transparent;
+  filter: invert(0.92) hue-rotate(180deg) brightness(1.08);
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .mushaf-page-card {
+    padding: 16px 12px;
+  }
+  .mushaf-page-img {
+    padding: 6px;
+  }
+}

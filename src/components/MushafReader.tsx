@@ -159,9 +159,8 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
 
       {/* ── Madinah Mushaf Page Image ── */}
       <div
-        className="card"
+        className="card mushaf-page-card"
         style={{
-          padding: "26px 24px",
           borderRadius: "22px",
           backgroundColor: "var(--bg-card)",
           border: "1px solid var(--bg-accent)",
@@ -170,6 +169,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
       >
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px" }}>
           <img
+            className="mushaf-page-img"
             src={`https://cdn.jsdelivr.net/gh/GovarJabbar/Quran-PNG@master/${String(page).padStart(3, "0")}.png`}
             alt={`مصحف المدينة صفحة ${page}`}
             onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -180,8 +180,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({ onOpenSurahToMemoriz
             style={{
               maxWidth: "100%",
               maxHeight: "760px",
-              borderRadius: "12px",
-              boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
+              borderRadius: "14px",
             }}
           />
         </div>
