@@ -235,6 +235,32 @@ export const AdminPanel: React.FC = () => {
     return acc;
   }, {} as Record<string, number>);
 
+  // Suspicious activity detection (rolling 1-hour window, >5 logins or >5 messages per source)
+  const ONE_HOUR_MS = 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const recentLogCounts: Record<string, number> = {};
+  for (const l of logs) {
+    const t = toMillis(l.timestamp);
+    if (!t || nowMs - t > ONE_HOUR_MS) continue;
+    const source = l.ip && l.ip !== "unknown" ? `IP ${l.ip}` : l.email || l.uid || "unknown";
+    recentLogCounts[source] = (recentLogCounts[source] || 0) + 1;
+  }
+  const recentMsgCounts: Record<string, number> = {};
+  for (const m of messages) {
+    const t = toMillis(m.timestamp);
+    if (!t || nowMs - t > ONE_HOUR_MS) continue;
+    const source = m.email || m.customContact || m.uid || "unknown";
+    recentMsgCounts[source] = (recentMsgCounts[source] || 0) + 1;
+  }
+  const suspiciousAlerts = [
+    ...Object.entries(recentLogCounts)
+      .filter(([, count]) => count > 5)
+      .map(([source, count]) => `تكرار دخول مرتفع: ${source} (${count} مرات خلال ساعة)`),
+    ...Object.entries(recentMsgCounts)
+      .filter(([, count]) => count > 5)
+      .map(([source, count]) => `تكرار رسائل مرتفع: ${source} (${count} رسائل خلال ساعة)`),
+  ];
+
   return (
     <div style={panelWrap}>
       {/* Header */}
@@ -260,6 +286,29 @@ export const AdminPanel: React.FC = () => {
           <StatChip label="رسائل المقترحات" value={messages.length} color="#f59e0b" />
         </div>
       </div>
+
+      {/* Suspicious Activity Alert Banner */}
+      {suspiciousAlerts.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            padding: "14px 16px",
+            borderRadius: "14px",
+            backgroundColor: "#fef2f2",
+            border: "1px solid #fecaca",
+            color: "#991b1b",
+            fontSize: "13px",
+            fontWeight: "700",
+          }}
+        >
+          <div style={{ marginBottom: "6px" }}>تنبيه نشاط غير معتاد (آخر ساعة):</div>
+          <ul style={{ margin: 0, paddingRight: "18px", display: "flex", flexDirection: "column", gap: "4px", fontWeight: "600" }}>
+            {suspiciousAlerts.map((alertText) => (
+              <li key={alertText}>{alertText}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Method Stats Bar */}
       <div style={statsRow}>

@@ -3,6 +3,7 @@ import {
   checkRateLimit,
   getClientIp,
   hashIp,
+  logSecurityEvent,
   verifyRequestAuth,
 } from "./_security.js";
 
@@ -39,12 +40,15 @@ function sanitizeVocabulary(input: unknown): string[] {
 
 export default async function handler(req: any, res: any) {
   const cors = applyCors(req, res, "Content-Type, Authorization");
+  const ipHash = hashIp(getClientIp(req));
+  const route = "/api/live-token";
 
   if (req.method === "OPTIONS") {
     return res.status(cors.allowed ? 204 : 403).end();
   }
 
   if (req.method === "GET") {
+    logSecurityEvent({ route, status: 200, ipHash, authenticated: false, reason: "health_check" });
     return res.status(200).json({
       ready: Boolean(process.env.GEMINI_API_KEY),
       provider: "gemini-live",
@@ -53,33 +57,37 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method !== "POST") {
+    logSecurityEvent({ route, status: 405, ipHash, authenticated: false, reason: "method_not_allowed" });
     return res.status(405).json({ error: "Method not allowed" });
   }
 
   if (!cors.allowed) {
+    logSecurityEvent({ route, status: 403, ipHash, authenticated: false, reason: "origin_not_allowed" });
     return res.status(403).json({ error: "ORIGIN_NOT_ALLOWED" });
   }
 
   const auth = await verifyRequestAuth(req);
   if (auth.status === "invalid") {
+    logSecurityEvent({ route, status: 401, ipHash, authenticated: false, reason: "invalid_auth_token" });
     return res.status(401).json({ error: "INVALID_AUTH_TOKEN" });
   }
 
-  const ipHash = hashIp(getClientIp(req));
+  const isAuth = auth.status === "authenticated";
   const rateKey =
     auth.status === "authenticated" ? `lt:uid:${auth.uid}` : `lt:ip:${ipHash}`;
-  const ratePolicy =
-    auth.status === "authenticated" ? AUTH_RATE_LIMIT : GUEST_RATE_LIMIT;
+  const ratePolicy = isAuth ? AUTH_RATE_LIMIT : GUEST_RATE_LIMIT;
   const rl = checkRateLimit(rateKey, ratePolicy.limit, ratePolicy.windowMs);
 
   res.setHeader("X-RateLimit-Remaining", String(rl.remaining));
   if (!rl.allowed) {
     res.setHeader("Retry-After", String(rl.retryAfterSec));
+    logSecurityEvent({ route, status: 429, ipHash, authenticated: isAuth, reason: "rate_limit_exceeded" });
     return res.status(429).json({ error: "RATE_LIMIT_EXCEEDED" });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
+    logSecurityEvent({ route, status: 503, ipHash, authenticated: isAuth, reason: "gemini_key_missing" });
     return res.status(503).json({ error: "GEMINI_API_KEY_MISSING" });
   }
 
@@ -125,23 +133,27 @@ export default async function handler(req: any, res: any) {
     );
 
     if (!tokenRes.ok) {
+      logSecurityEvent({ route, status: tokenRes.status, ipHash, authenticated: isAuth, reason: "token_mint_failed" });
       return res.status(tokenRes.status).json({ error: "TOKEN_MINT_FAILED" });
     }
 
     const tokenData = await tokenRes.json();
     const tokenName = typeof tokenData?.name === "string" ? tokenData.name : "";
     if (!tokenName) {
+      logSecurityEvent({ route, status: 502, ipHash, authenticated: isAuth, reason: "token_missing_name" });
       return res.status(502).json({ error: "TOKEN_MISSING_NAME" });
     }
 
     const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tokenName)}`;
 
+    logSecurityEvent({ route, status: 200, ipHash, authenticated: isAuth });
     return res.status(200).json({
       token: tokenName,
       wsUrl,
       setup: setupConfig,
     });
   } catch {
+    logSecurityEvent({ route, status: 500, ipHash, authenticated: isAuth, reason: "internal_error" });
     return res.status(500).json({ error: "Internal server error" });
   }
 }

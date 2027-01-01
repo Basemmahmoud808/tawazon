@@ -246,3 +246,32 @@ export function isValidWavOrWebm(buf: Buffer): { valid: boolean; ext: "wav" | "w
 
   return { valid: false, ext: null };
 }
+
+// ─── Structured Non-PII Security Event Logging (Vercel Logs) ────────────────
+export interface SecurityLogEvent {
+  route: string;
+  status: number;
+  ipHash: string;
+  authenticated: boolean;
+  bytes?: number;
+  reason?: string;
+}
+
+export function logSecurityEvent(event: SecurityLogEvent): void {
+  const payload = {
+    level: event.status >= 400 ? "warn" : "info",
+    type: "security_event",
+    timestamp: new Date().toISOString(),
+    route: event.route,
+    status: event.status,
+    ipHash: event.ipHash,
+    authenticated: event.authenticated,
+    ...(typeof event.bytes === "number" ? { bytes: event.bytes } : {}),
+    ...(event.reason ? { reason: event.reason } : {}),
+  };
+  if (event.status >= 400) {
+    console.warn(JSON.stringify(payload));
+  } else {
+    console.info(JSON.stringify(payload));
+  }
+}
